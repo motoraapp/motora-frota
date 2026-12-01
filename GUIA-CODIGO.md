@@ -96,15 +96,6 @@ Código: `robo-whatsapp/nucleo.js` (lógica) + `robo.js` (liga). No PC roda a c�
 
 Horários (crons): ver `select jobname, schedule from cron.job` no Supabase (UTC = Brasília + 3h). SQL de cada mudança: `supabase/*.sql` (lista no fim do `MAPA-LINHAS.md`).
 
-## Nossa casinha: aba "Música" (`ar/musica.js`)
-
-| Assunto | Onde |
-|---|---|
-| Fontes (Músicas, Rádios, Audius, Internet Archive) | `saavn` (JioSaavn API: `pegar` com 2 endereços, `mapa`, `qGen` = busca de cada estilo), `radio` (Radio Browser: `pegar` com 3 endereços, só HTTPS, `tags`), `audius`, `archive`; tabela `F` |
-| Ponte no servidor (Músicas e Rádios) | `viaPonte`/`PONTE` em `ar/musica.js`; função `supabase/functions/ar-musica/index.ts` |
-| Lista, tocando agora e aba | `pintarLista`, `pintarTocando`, `pintarTopo`, `carregar`, `mostrar` |
-| Tocar, fila, aleatório, repetir | `tocarDe`, `tocar`, `prox`, `ant`, `pp`, `pular`, `sessao` (tela de bloqueio) |
-
 ## Página "Cachorros articulados" (`ar/cachorros/`, gerada; não edite à mão)
 
 | Assunto | Onde |
