@@ -4132,8 +4132,10 @@
             i.placeholder = PIX_KEY_HINT[t] || '';
             i.inputMode = t === 'email' ? 'email' : (t === 'aleatoria' ? 'text' : 'numeric');
         }
-        // FOLHA DO PIX DO ASAAS: abre sozinha uma vez por Pix (cada QR do Asaas); o X fecha
+        // FOLHA DO PIX DO ASAAS: abre sozinha toda vez que o motorista entra no app; o X fecha
         const folhaPixVistos = new Set();
+        // ao sair do app (ou trocar de tela) a folha volta a abrir na próxima entrada
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') folhaPixVistos.clear(); });
         let folhaPixCodigo = '';
         function folhaPixAsaas(driver, ex, hidePay, temPix, valor) {
             const qr = ex && ex.asaas && ex.asaas.qr;

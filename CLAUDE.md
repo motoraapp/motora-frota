@@ -127,6 +127,7 @@ MOTORA é um PWA (página que funciona como app) para gestão de veículos e mot
 - Todo domingo o dono recebe lembrete para enviar as novas cobranças.
 - No "Novo Pix" o dono escreve a descrição dos valores cobrados; o motorista vê o valor e a descrição na aba Pagamento.
 - Quando o comprovante é aceito (IA conferiu ou o dono confirmou), a chave Pix e o QR somem sozinhos da tela do motorista.
+- **Folha do Pix do Asaas (01/12/2026, pedido do dono):** com Pix do Asaas criado (`pix_extra.asaas.qr`) e ainda não pago nem vencido, abre sobre a tela inicial do motorista uma folha (`#folhaPix`, `folhaPixAsaas`) com valor, data, QR, Copiar e Ver pagamento; o X fecha. Abre de novo toda vez que ele entra no app (ao sair, `visibilitychange` limpa o "já mostrei").
 - O master pode **editar** (chave, QR, link, valor, descrição; a data de pagamento continua a mesma e o motorista é avisado) ou **excluir** o Pix enviado (funções `master_edit_pix` e `master_delete_pix` do Supabase).
 - **Área do Pix** (botão no painel master): escolhe o motorista numa lista e vê o Pix atual, com botões Enviar novo Pix, Editar e Excluir.
 - **Recibo:** ao confirmar o Pix abre um recibo (itens da descrição, todos os pagamentos daquele Pix e total) com botão para enviar pelo WhatsApp do motorista, como texto ou imagem. Também há botão "Recibo" nos comprovantes confirmados e na Área do Pix.

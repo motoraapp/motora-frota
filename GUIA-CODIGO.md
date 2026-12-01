@@ -25,6 +25,7 @@ Funções do Supabase: o código fica em `supabase/functions/<nome>/`. Para publ
 | Cartões dos motoristas (lista do dono) | `#tblDriversList` em `renderMasterPanel`, `marcarSituacao`, `confirmReceipt`, `rejectReceipt`, `receiptMasterBox` |
 | Painel do dono (abas, barra de baixo) | `#secMasterPanel`, `switchMasterTab`, `toggleArea` |
 | Painel do motorista (abas CRLV-e, Contrato, Pagamento, Vistoria) | `#secDriverPanel`, `renderDriverPanel`, `switchDriverTab`, `renderDriverExtras`, `renderDriverProfileExtras` (caução/próxima semana) |
+| Folha do Pix do Asaas na tela inicial do motorista | `#folhaPix`, `folhaPixAsaas`, `fecharFolhaPix`, `copiarFolhaPix` |
 | Funções do motorista ligadas/desligadas | seção "FUNÇÕES DO MOTORISTA" |
 | Ficha do motorista (dono) | `#modalDriverFile`, `openDriverFile`, `saveDriverFile`, `closeDriverFile` |
 | Contratos de locação (PDF A4, wizard, assinatura e histórico) | `#subMasterContracts`, `#dfRentalContractsBox`, `#modalContractWizard`, `#modalContractDetail`, `openContractWizard`, `generateContractPdfBytes`, `buildDefaultClauses`, `openContractDetail`, `renderContractsTab`, `saveLocadorSettings`, `supabase/2026-11-12-modulo-contratos.sql` |
