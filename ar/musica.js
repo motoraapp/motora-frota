@@ -1,0 +1,177 @@
+// Música (01/12/2026, pedido do dono): aba "Música" no Nossa casinha (só no app de fora; a placa não muda).
+// Toca músicas livres por streaming, de graça e sem conta:
+//  • Audius: plataforma de música open source (https://github.com/AudiusProject/audius-protocol);
+//  • Internet Archive: selos independentes e músicas Creative Commons (archive.org/details/netlabels).
+// Nada carrega antes de abrir a aba (os botões do ar e da TV continuam rápidos). Curtidas ficam só neste celular.
+// Se o Audius passar a pedir chave, ela é colada em "Ajustes da música" e fica só neste celular.
+(function(){
+const $=i=>document.getElementById(i),abas=document.querySelector('.abas'),tv=$('pTv');if(!abas||!tv)return;
+const APP='nossa-casinha';
+const ler=(k,d)=>{try{const v=localStorage.getItem('mus.'+k);return v?JSON.parse(v):d}catch(e){return d}};
+const gravar=(k,v)=>{try{localStorage.setItem('mus.'+k,JSON.stringify(v))}catch(e){}};
+const P={mus:'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',play:'M7 4v16l13-8z',pause:'M7 4h4v16H7zM14 4h4v16h-4z',
+ prev:'M18 5v14L8 12zM6 5v14',next:'M6 5v14l10-7zM18 5v14',shuf:'M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5',rep:'M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3',
+ like:'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z'};
+const ic=(k,ch)=>'<svg viewBox="0 0 24 24" aria-hidden="true"'+(ch?' class="ch"':'')+'><path d="'+P[k]+'"/></svg>';
+
+/* ---------- Fontes de música ---------- */
+const audius={nome:'Audius',base:'https://api.audius.co/v1',
+ generos:['Todos','Electronic','Hip-Hop/Rap','Pop','Rock','R&B/Soul','Lo-Fi','Alternative','Latin','Jazz','House','Ambient','Acoustic','Classical','Reggae','Funk'],
+ async pegar(cam,par){const u=new URL(this.base+cam);u.searchParams.set('app_name',APP);for(const k in par)if(par[k])u.searchParams.set(k,par[k]);
+  const ch=ler('chave',''),r=await fetch(u,{headers:ch?{Authorization:'Bearer '+ch}:{}});
+  if(r.status===401||r.status===403)throw new Error('o Audius pediu uma chave. Veja "Ajustes da música" lá embaixo.');
+  if(!r.ok)throw new Error('o Audius não respondeu ('+r.status+').');return (await r.json()).data||[]},
+ mapa(t){return{id:'au:'+t.id,f:'au',raw:t.id,titulo:t.title,artista:(t.user&&t.user.name)||'Desconhecido',
+  capa:(t.artwork&&(t.artwork['480x480']||t.artwork['150x150']))||'',dur:t.duration||0,link:'https://audius.co'+(t.permalink||'')}},
+ async alta(g){return (await this.pegar('/tracks/trending',{time:'week',genre:g==='Todos'?'':g})).filter(t=>t.is_streamable!==false).map(t=>this.mapa(t))},
+ async buscar(q){return (await this.pegar('/tracks/search',{query:q})).filter(t=>t.is_streamable!==false).map(t=>this.mapa(t))},
+ async url(t){const u=new URL(this.base+'/tracks/'+t.raw+'/stream');u.searchParams.set('app_name',APP);const ch=ler('chave','');if(ch)u.searchParams.set('api_key',ch);return u.href}};
+const archive={nome:'Internet Archive',
+ generos:['Todos','Electronic','Jazz','Rock','Hip Hop','Classical','Ambient','Folk','Blues','Lo-fi','Chiptune'],
+ async achar(q){const u=new URL('https://archive.org/advancedsearch.php');
+  u.searchParams.set('q','('+q+') AND mediatype:audio AND (collection:netlabels OR collection:opensource_audio OR licenseurl:*creativecommons*)');
+  ['identifier','title','creator'].forEach(f=>u.searchParams.append('fl[]',f));u.searchParams.set('sort[]','downloads desc');u.searchParams.set('rows','40');u.searchParams.set('output','json');
+  const r=await fetch(u);if(!r.ok)throw new Error('o Internet Archive não respondeu ('+r.status+').');
+  const um=v=>Array.isArray(v)?v[0]:v;
+  return ((await r.json()).response||{docs:[]}).docs.map(d=>({id:'ia:'+d.identifier,f:'ia',raw:d.identifier,titulo:um(d.title)||d.identifier,
+   artista:um(d.creator)||'Internet Archive',capa:'https://archive.org/services/img/'+d.identifier,dur:0,link:'https://archive.org/details/'+d.identifier}))},
+ alta(g){return this.achar(g&&g!=='Todos'?'subject:"'+g+'"':'collection:netlabels')},
+ buscar(q){return this.achar(q.replace(/[()"]/g,' '))},
+ async url(t){const base='https://archive.org/download/'+t.raw+'/';if(t.arq)return base+encodeURIComponent(t.arq);
+  const m=await (await fetch('https://archive.org/metadata/'+encodeURIComponent(t.raw))).json();
+  const fs=(m.files||[]).filter(f=>/\.mp3$/i.test(f.name)),a=fs.find(f=>/MP3/.test(f.format||''))||fs[0];
+  if(!a)throw new Error('sem MP3');t.arq=a.name;if(a.title)t.titulo=a.title;if(a.length)t.dur=parseFloat(a.length)||0;return base+encodeURIComponent(a.name)}};
+const F={au:audius,ia:archive};
+
+/* ---------- Visual (mesmo padrão do app: escuro, blocos translúcidos, azul #0a84ff) ---------- */
+const st=document.createElement('style');st.textContent=
+'#pMus{width:100%;max-width:420px;display:flex;flex-direction:column;gap:14px}#pMus svg,#aba-mus svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}'+
+'#pMus button{min-height:44px}#aba-mus:focus-visible,#pMus button:focus-visible,#pMus input:focus-visible{outline:2px solid #0a84ff;outline-offset:2px}'+
+'.mseg{display:flex;gap:2px;padding:3px;background:rgba(118,118,128,.24);border-radius:12px}.mseg button{flex:1;border-radius:9px;background:none;color:#a1a1a6;font-weight:600;padding:0 8px}.mseg button[aria-pressed=true]{background:#636366;color:#f5f5f7}'+
+'#mBusca{width:100%;min-height:44px;font-size:16px;border-radius:12px;border:0;padding:0 14px;background:rgba(255,255,255,.1);color:#f5f5f7}'+
+'.mgen{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -2px;padding:0 2px}.mgen::-webkit-scrollbar{display:none}'+
+'.mgen button{flex:none;border-radius:999px;padding:0 14px;background:rgba(255,255,255,.1);color:#f5f5f7;font-size:14px}.mgen button[aria-pressed=true]{background:#f5f5f7;color:#10141c;font-weight:600}'+
+'.mtoc{display:none;background:rgba(255,255,255,.07);border-radius:18px;padding:14px;gap:12px;flex-direction:column}.mtoc.on{display:flex}'+
+'.mtop{display:flex;gap:12px;align-items:center}.mtop img{width:64px;height:64px;border-radius:10px;object-fit:cover;background:#2c2c2e;flex:none}'+
+'.mtxt{flex:1;min-width:0}.mtxt b,.mtxt span,.mi b,.mi span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mtxt b{font-size:17px}.mtxt span,.mi span{color:#a1a1a6;font-size:14px}'+
+'#mBar{width:100%;accent-color:#0a84ff;margin:0}.mtem{display:flex;justify-content:space-between;color:#a1a1a6;font-size:12px;font-variant-numeric:tabular-nums;margin-top:-6px}'+
+'.mctl{display:flex;justify-content:space-between;align-items:center}.mctl button{width:48px;height:48px;border-radius:50%;background:none;color:#f5f5f7;display:grid;place-items:center;padding:0}'+
+'.mctl .mpp{width:60px;height:60px;background:#f5f5f7;color:#10141c}.mctl .mpp svg{fill:currentColor;stroke:none;width:26px;height:26px}.mctl button[aria-pressed=true]{color:#0a84ff}'+
+'.mlk{width:44px;height:44px;border-radius:50%;background:none;color:#a1a1a6;display:grid;place-items:center;padding:0;flex:none}.mlk[aria-pressed=true]{color:#ff375f}.mlk[aria-pressed=true] svg{fill:currentColor}'+
+'#mTit{font-size:20px;font-weight:700;margin:4px 0 0}#mMsg{color:#a1a1a6;font-size:14px;margin:0;min-height:0}'+
+'.mlis{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}.mlis li{display:flex;align-items:center;gap:6px;border-radius:12px}'+
+'.mlis .mi{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-align:left;background:none;color:#f5f5f7;padding:6px;border-radius:12px}'+
+'.mlis .mi img{width:48px;height:48px;border-radius:8px;object-fit:cover;background:#2c2c2e;flex:none}.mlis .mi div{min-width:0}.mlis li.toca .mi b{color:#0a84ff}'+
+'.mfx{display:flex;flex-direction:column;gap:2px}.mvz{color:#a1a1a6;font-size:14px;padding:8px 6px}'+
+'#mAj p{color:#a1a1a6;font-size:14px}#mAj input{width:100%;min-height:44px;font-size:16px;border-radius:12px;border:0;padding:0 14px;background:rgba(255,255,255,.1);color:#f5f5f7}'+
+'#mChF{flex-wrap:nowrap}#mChF input{flex:1;min-width:0}#mChF button{flex:none;padding:0 16px}'+
+'@media(max-width:360px){#aba-mus svg{display:none}}'+
+'.mesq{height:60px;border-radius:12px;background:rgba(255,255,255,.07)}';
+document.head.append(st);
+
+const bt=document.createElement('button');bt.setAttribute('role','tab');bt.id='aba-mus';bt.setAttribute('aria-controls','pMus');bt.innerHTML=ic('mus')+'Música';abas.append(bt);
+const px=document.createElement('div');px.id='pMus';px.setAttribute('role','tabpanel');px.setAttribute('aria-labelledby','aba-mus');px.hidden=true;
+($('pBox')||tv).after(px);
+px.innerHTML=
+ '<div class="mtoc" id="mToc" aria-label="Tocando agora"><div class="mtop"><img id="mCapa" alt=""><div class="mtxt"><b id="mNome"></b><span id="mArt"></span></div>'+
+  '<button class="mlk" id="mLk" aria-label="Curtir" aria-pressed="false">'+ic('like')+'</button></div>'+
+  '<input id="mBar" type="range" min="0" max="1000" value="0" aria-label="Posição da música"><div class="mtem"><span id="mCur">0:00</span><span id="mDur">0:00</span></div>'+
+  '<div class="mctl"><button id="mShuf" aria-label="Ordem aleatória" aria-pressed="false">'+ic('shuf')+'</button><button id="mAnt" aria-label="Anterior">'+ic('prev')+'</button>'+
+  '<button class="mpp" id="mPP" aria-label="Tocar">'+ic('play')+'</button><button id="mProx" aria-label="Próxima">'+ic('next')+'</button>'+
+  '<button id="mRep" aria-label="Repetir: desligado" aria-pressed="false">'+ic('rep')+'</button></div></div>'+
+ '<div class="mseg" role="group" aria-label="De onde vêm as músicas"><button data-f="au">Audius</button><button data-f="ia">Archive</button><button data-f="lk">Curtidas</button></div>'+
+ '<form id="mForm" role="search"><input id="mBusca" type="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar música ou artista" aria-label="Buscar música ou artista"></form>'+
+ '<div class="mgen" id="mGen" role="group" aria-label="Estilo"></div>'+
+ '<h2 id="mTit"></h2><p id="mMsg" role="status" aria-live="polite"></p><ul class="mlis" id="mLis"></ul>'+
+ '<details id="mAj"><summary>Ajustes da música</summary><p>As músicas vêm do Audius (música livre, open source) e do Internet Archive (músicas liberadas pelos artistas). '+
+ 'Se o Audius disser que precisa de chave, crie uma grátis em api.audius.co/plans e cole aqui. Ela fica só neste celular.</p>'+
+ '<form id="mChF" class="r"><input id="mCh" type="password" autocomplete="off" placeholder="Chave do Audius (opcional)" aria-label="Chave do Audius"><button>Salvar</button></form></details>';
+const au=document.createElement('audio');au.preload='none';px.append(au);
+
+/* ---------- Estado ---------- */
+const E={f:ler('fonte','au'),g:'Todos',q:'',lista:[],fila:[],i:-1,curt:ler('curtidas',[]),alea:ler('alea',false),rep:ler('rep','nao')};
+const atual=()=>E.fila[E.i];
+const curtiu=t=>E.curt.some(x=>x.id===t.id);
+const tempo=s=>!isFinite(s)||s<=0?'0:00':Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const capa=(img,src)=>{img.onerror=()=>{img.onerror=null;img.removeAttribute('src')};if(src)img.src=src;else img.removeAttribute('src')};
+const msg=t=>{$('mMsg').textContent=t||''};
+
+function pintarLista(){const ul=$('mLis'),a=atual();ul.innerHTML='';
+ if(!E.lista.length){if(E.f==='lk')ul.innerHTML='<li class="mvz">Toque no coração de uma música para guardar aqui.</li>';return}
+ E.lista.forEach((t,i)=>{const li=document.createElement('li');if(a&&a.id===t.id)li.className='toca';
+  li.innerHTML='<button class="mi"><img alt="" loading="lazy"><div><b></b><span></span></div></button><button class="mlk" aria-pressed="'+curtiu(t)+'">'+ic('like')+'</button>';
+  capa(li.querySelector('img'),t.capa);li.querySelector('b').textContent=t.titulo;li.querySelector('span').textContent=t.artista+(t.dur?' · '+tempo(t.dur):'');
+  li.querySelector('.mi').setAttribute('aria-label','Tocar '+t.titulo+', de '+t.artista);
+  li.querySelector('.mlk').setAttribute('aria-label',(curtiu(t)?'Tirar das curtidas: ':'Curtir: ')+t.titulo);
+  li.querySelector('.mi').onclick=()=>tocarDe(E.lista,i);li.querySelector('.mlk').onclick=()=>curtir(t);ul.append(li)})}
+
+function pintarTocando(){const t=atual();$('mToc').classList.toggle('on',!!t);if(!t)return;
+ capa($('mCapa'),t.capa);$('mNome').textContent=t.titulo;$('mArt').textContent=t.artista;
+ const pa=!au.paused;$('mPP').innerHTML=ic(pa?'pause':'play');$('mPP').setAttribute('aria-label',pa?'Pausar':'Tocar');
+ $('mLk').setAttribute('aria-pressed',curtiu(t));$('mLk').setAttribute('aria-label',curtiu(t)?'Tirar das curtidas':'Curtir');
+ $('mShuf').setAttribute('aria-pressed',E.alea);$('mRep').setAttribute('aria-pressed',E.rep!=='nao');
+ $('mRep').setAttribute('aria-label','Repetir: '+{nao:'desligado',todas:'todas',uma:'só esta'}[E.rep]);$('mRep').style.opacity=E.rep==='uma'?'.75':''}
+
+function pintarTopo(){for(const b of px.querySelectorAll('.mseg button'))b.setAttribute('aria-pressed',b.dataset.f===E.f);
+ const gen=$('mGen');gen.innerHTML='';gen.hidden=E.f==='lk';$('mForm').hidden=E.f==='lk';
+ if(E.f!=='lk')F[E.f].generos.forEach(g=>{const b=document.createElement('button');b.textContent=g;b.setAttribute('aria-pressed',g===E.g&&!E.q);
+  b.onclick=()=>{E.g=g;E.q='';$('mBusca').value='';pintarTopo();carregar()};gen.append(b)})}
+
+let pedido=0;
+async function carregar(){const n=++pedido;msg('');
+ if(E.f==='lk'){$('mTit').textContent='Curtidas';E.lista=E.curt.slice();pintarLista();return}
+ const fo=F[E.f];$('mTit').textContent=E.q?'Resultados para "'+E.q+'"':E.g!=='Todos'?E.g:(E.f==='au'?'Em alta nesta semana':'Mais ouvidas');
+ $('mLis').innerHTML='<li class="mesq"></li>'.repeat(5);
+ try{const l=E.q?await fo.buscar(E.q):await fo.alta(E.g);if(n!==pedido)return;E.lista=l;if(!l.length)msg('Nada encontrado.');pintarLista()}
+ catch(e){if(n!==pedido)return;E.lista=[];pintarLista();msg('Não deu para carregar: '+(e.message||'sem internet?'))}}
+
+/* ---------- Tocar ---------- */
+function tocarDe(lista,i){let f=lista.slice(),k=i;
+ if(E.alea){const p=f.splice(i,1)[0];for(let j=f.length-1;j>0;j--){const r=Math.floor(Math.random()*(j+1));[f[j],f[r]]=[f[r],f[j]]}f=[p,...f];k=0}
+ E.fila=f;E.i=k;tocar()}
+let tPed=0,erros=0;
+async function tocar(){const t=atual();if(!t)return;const n=++tPed;pintarTocando();pintarLista();
+ try{const u=await F[t.f].url(t);if(n!==tPed)return;au.src=u;await au.play();erros=0}
+ catch(e){if(n!==tPed||e.name==='NotAllowedError')return;pular()}
+ sessao();pintarTocando();pintarLista()}
+function pular(){if(++erros>4){erros=0;msg('Várias músicas não tocaram. Confira a internet.');au.pause();pintarTocando();return}
+ msg('Essa música não tocou. Indo para a próxima…');setTimeout(()=>{msg('');prox(true)},900)}
+function prox(auto){if(!E.fila.length)return;
+ if(auto&&E.rep==='uma'){au.currentTime=0;au.play().catch(()=>{});return}
+ if(E.i<E.fila.length-1)E.i++;else if(E.rep==='todas'||!auto)E.i=0;else{au.pause();pintarTocando();return}tocar()}
+function ant(){if(au.currentTime>3){au.currentTime=0;return}E.i=E.i>0?E.i-1:E.fila.length-1;tocar()}
+function pp(){if(!atual())return;if(!au.src)return tocar();au.paused?au.play().catch(()=>{}):au.pause()}
+function curtir(t){E.curt=curtiu(t)?E.curt.filter(x=>x.id!==t.id):[Object.assign({},t),...E.curt];gravar('curtidas',E.curt);
+ if(E.f==='lk')E.lista=E.curt.slice();pintarLista();pintarTocando()}
+function sessao(){const t=atual();if(!t||!('mediaSession' in navigator))return;
+ try{navigator.mediaSession.metadata=new MediaMetadata({title:t.titulo,artist:t.artista,album:'Nossa casinha',artwork:t.capa?[{src:t.capa,sizes:'480x480'}]:[]})}catch(e){}}
+if('mediaSession' in navigator){const ms=navigator.mediaSession,h=(a,f)=>{try{ms.setActionHandler(a,f)}catch(e){}};
+ h('play',()=>au.play());h('pause',()=>au.pause());h('previoustrack',ant);h('nexttrack',()=>prox());h('seekto',d=>{au.currentTime=d.seekTime})}
+
+let arrastando=false;
+au.addEventListener('timeupdate',()=>{const d=au.duration||(atual()||{}).dur||0;if(!arrastando)$('mBar').value=d?au.currentTime/d*1000:0;
+ $('mCur').textContent=tempo(au.currentTime);$('mDur').textContent=tempo(d)});
+au.addEventListener('play',pintarTocando);au.addEventListener('pause',pintarTocando);au.addEventListener('ended',()=>prox(true));
+au.addEventListener('error',()=>{if(au.getAttribute('src')&&atual())pular()});
+$('mBar').addEventListener('input',()=>{arrastando=true});
+$('mBar').addEventListener('change',e=>{const d=au.duration||(atual()||{}).dur||0;if(d)au.currentTime=e.target.value/1000*d;arrastando=false});
+$('mPP').onclick=pp;$('mProx').onclick=()=>prox();$('mAnt').onclick=ant;$('mLk').onclick=()=>atual()&&curtir(atual());
+$('mShuf').onclick=()=>{E.alea=!E.alea;gravar('alea',E.alea);pintarTocando()};
+$('mRep').onclick=()=>{E.rep={nao:'todas',todas:'uma',uma:'nao'}[E.rep];gravar('rep',E.rep);pintarTocando()};
+px.querySelector('.mseg').onclick=e=>{const b=e.target.closest('button');if(!b)return;E.f=b.dataset.f;E.g='Todos';E.q='';$('mBusca').value='';gravar('fonte',E.f);pintarTopo();carregar()};
+let espera=0;
+$('mBusca').addEventListener('input',e=>{clearTimeout(espera);espera=setTimeout(()=>{E.q=e.target.value.trim();pintarTopo();carregar()},500)});
+$('mForm').onsubmit=e=>{e.preventDefault();clearTimeout(espera);E.q=$('mBusca').value.trim();$('mBusca').blur();pintarTopo();carregar()};
+$('mChF').onsubmit=e=>{e.preventDefault();gravar('chave',$('mCh').value.trim());$('mCh').value='';msg('Chave salva neste celular.');if(E.f==='au')carregar()};
+
+/* ---------- Aba ---------- */
+let abriu=false;
+function mostrar(on){px.hidden=!on;if(!on)return;
+ for(const id of ['pAr','pTv','pBox'])if($(id))$(id).hidden=true;
+ for(const x of abas.children){const s=x===bt;x.setAttribute('aria-selected',s);x.tabIndex=s?0:-1}
+ try{localStorage.setItem('aba','mus')}catch(e){}
+ if(!abriu){abriu=true;pintarTopo();carregar()}}
+abas.addEventListener('click',e=>{const x=e.target.closest('[role=tab]');if(x)mostrar(x===bt)});
+abas.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft')px.hidden=true});
+if(window.abaIni==='mus')mostrar(true);
+})();
