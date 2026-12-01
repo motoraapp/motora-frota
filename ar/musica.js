@@ -29,8 +29,9 @@ const saavn={nome:'Músicas',
   'Românticas':'romanticas',Gospel:'gospel louvor',Jazz:'smooth jazz','Clássica':'classical piano',Dormir:'sleep relaxing'},
  async pegar(cam,par){
   let ult=null;
-  try{const id=cam.startsWith('/songs/')?decodeURIComponent(cam.slice(7)):'';const j=await viaPonte({s:'sv',q:par.query,id});return j.data||j}catch(e){ult=e}
-  for(const b of this.bases){
+  try{const id=cam.startsWith('/songs/')?decodeURIComponent(cam.slice(7)):'';const j=await viaPonte({s:'sv',q:par.query,id,b:ler('servidor','')});return j.data||j}catch(e){ult=e}
+  const prop=ler('servidor','');
+  for(const b of (prop?[prop.replace(/\/+$/,'').replace(/\/api$/,'')+'/api']:[]).concat(this.bases)){
    try{
     const u=new URL(b+cam);for(const k in par)if(par[k]!==undefined&&par[k]!=='')u.searchParams.set(k,par[k]);
     const r=await fetch(u);if(!r.ok){ult=new Error('servidor não respondeu ('+r.status+').');continue}
@@ -179,6 +180,8 @@ px.innerHTML=
  '<div class="mgen" id="mGen" role="group" aria-label="Estilo"></div>'+
  '<h2 id="mTit"></h2><p id="mMsg" role="status" aria-live="polite"></p><ul class="mlis" id="mLis"></ul>'+
  '<details id="mAj"><summary>Ajustes da música</summary><p>Catálogo com projetos abertos do GitHub: <b>Músicas</b> (JioSaavn API, músicas completas), <b>Rádios</b> (Radio Browser, rádios ao vivo do Brasil e do mundo), <b>Audius</b> e <b>Internet Archive</b>. '+
+ '<b>Músicas bloqueadas?</b> Crie um servidor de músicas só seu (grátis) e cole o endereço aqui (termina em .vercel.app ou .workers.dev).</p>'+
+ '<form id="mSvF" class="r" style="display:flex;gap:8px;margin-bottom:12px"><input id="mSv" type="url" autocomplete="off" placeholder="https://seu-servidor.vercel.app" aria-label="Endereço do servidor de músicas"><button>Salvar</button></form><p>'+
  'Se o Audius pedir chave, crie uma grátis em api.audius.co/plans e cole aqui. Ela fica só neste celular.</p>'+
  '<form id="mChF" class="r"><input id="mCh" type="password" autocomplete="off" placeholder="Chave do Audius (opcional)" aria-label="Chave do Audius"><button>Salvar</button></form></details>';
 const au=document.createElement('audio');au.preload='none';px.append(au);
@@ -267,6 +270,8 @@ px.querySelector('.mseg').onclick=e=>{const b=e.target.closest('button');if(!b)r
 let espera=0;
 $('mBusca').addEventListener('input',e=>{clearTimeout(espera);espera=setTimeout(()=>{E.q=e.target.value.trim();pintarTopo();carregar()},500)});
 $('mForm').onsubmit=e=>{e.preventDefault();clearTimeout(espera);E.q=$('mBusca').value.trim();$('mBusca').blur();pintarTopo();carregar()};
+$('mSv').value=ler('servidor','');
+$('mSvF').onsubmit=e=>{e.preventDefault();const v=$('mSv').value.trim();gravar('servidor',v);msg(v?'Servidor de músicas salvo neste celular.':'Servidor de músicas apagado.');if(E.f==='sv')carregar()};
 $('mChF').onsubmit=e=>{e.preventDefault();gravar('chave',$('mCh').value.trim());$('mCh').value='';msg('Chave salva neste celular.');if(E.f==='au')carregar()};
 
 /* ---------- Aba ---------- */

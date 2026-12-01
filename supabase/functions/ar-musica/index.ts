@@ -5,6 +5,11 @@
 const SAAVN = ['https://saavn.sumit.co/api', 'https://saavn.dev/api'];
 const RADIO = ['https://de1.api.radio-browser.info/json', 'https://de2.api.radio-browser.info/json', 'https://fi1.api.radio-browser.info/json'];
 const ORIGENS = ['https://motoraapp.github.io', 'http://localhost', 'http://127.0.0.1'];
+// Servidor próprio do dono (cópia do jiosaavn-api na Vercel ou Cloudflare): só esses endereços são aceitos.
+function basePropria(v: string | null): string | null {
+  try { const u = new URL(v || ''); if (u.protocol === 'https:' && /\.(vercel\.app|workers\.dev)$/.test(u.hostname)) return u.origin + '/api'; } catch { /* */ }
+  return null;
+}
 const RB_PARAMS = ['name', 'tag', 'countrycode'];
 
 function cab(req: Request) {
@@ -51,8 +56,10 @@ Deno.serve(async (req: Request) => {
     if (s === 'sv') {
       const q = (p.get('q') || '').slice(0, 100).trim();
       const id = (p.get('id') || '').slice(0, 40);
-      if (q) urls = SAAVN.map(b => b + '/search/songs?' + new URLSearchParams({ query: q, page: '0', limit: '30' }));
-      else if (/^[A-Za-z0-9_-]+$/.test(id)) urls = SAAVN.map(b => b + '/songs/' + id);
+      const prop = basePropria(p.get('b'));
+      const bases = prop ? [prop, ...SAAVN] : SAAVN;
+      if (q) urls = bases.map(b => b + '/search/songs?' + new URLSearchParams({ query: q, page: '0', limit: '30' }));
+      else if (/^[A-Za-z0-9_-]+$/.test(id)) urls = bases.map(b => b + '/songs/' + id);
       else return new Response('{"erro":"pedido inválido"}', { status: 400, headers: h });
     } else if (s === 'rb') {
       const par = new URLSearchParams({ hidebroken: 'true', order: 'clickcount', reverse: 'true', limit: '60' });
