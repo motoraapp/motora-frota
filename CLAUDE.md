@@ -94,6 +94,8 @@ MOTORA é um PWA (página que funciona como app) para gestão de veículos e mot
 - **Excluir motorista** não apaga nada: `master_delete_driver` muda o perfil para `role = 'excluido'` (com `deleted_at` e `deleted_login`), bloqueia o login para sempre, libera o nome de usuário e o carro. Documentos, Pix, comprovantes, termos e arquivos ficam guardados no app e no Drive.
 - Termos de uso: o motorista precisa aceitar se ainda não aceitou ou sempre que os termos mudarem.
 
+- **Cláusula 16 — Publicidade no veículo (01/12/2026, pedido do dono):** em `buildDefaultClauses`: publicidade obrigatória (adesivos/plotagem), comparecer à gráfica no dia e horário informados, fotos semanais (frente, traseira, laterais) pelo WhatsApp da locadora, não retirar nem danificar; descumprir = Cláusula 13. O foro passou a ser a Cláusula 17. Vale para contratos novos.
+
 ## Cobrança Pix (semanal)
 - O dono cobra por Pix e confere o pagamento olhando o banco.
 - No "Novo Pix" o campo do link do Banco do Brasil foi trocado por **Chave Pix** + tipo (Aleatória, Celular, CPF, CNPJ, E-mail). A chave fica guardada na coluna `pix_link` no formato `chave:tipo|valor` (o banco não ganhou coluna nova). O motorista vê a chave e o tipo com botão Copiar; some quando o comprovante é aceito. Na janela do Pix há uma chave de liga e desliga "Pix com chave" (o app lembra a última escolha).
