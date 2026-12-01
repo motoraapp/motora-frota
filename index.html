@@ -457,6 +457,22 @@
             </div>
         </section>
 
+        <!-- Folha do Pix do Asaas (aparece na tela inicial do motorista quando o Pix foi criado) -->
+        <div id="folhaPix" class="hidden fixed inset-0 z-[60] flex items-end sm:items-center justify-center">
+            <div class="absolute inset-0 bg-black/50" onclick="fecharFolhaPix()"></div>
+            <div class="relative w-full sm:max-w-md bg-white dark:bg-gray-800 rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 pb-8 max-h-[90vh] overflow-y-auto">
+                <button onclick="fecharFolhaPix()" aria-label="Fechar" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-200 flex items-center justify-center"><i class="fa-solid fa-xmark text-lg"></i></button>
+                <div class="text-center">
+                    <p class="font-bold text-lg text-gray-900 dark:text-white"><i class="fa-brands fa-pix text-emerald-600 mr-1"></i> Seu Pix está pronto</p>
+                    <p id="folhaPixValor" class="text-2xl font-extrabold text-gray-900 dark:text-white mt-2"></p>
+                    <p id="folhaPixVenc" class="text-sm text-gray-500 dark:text-gray-400 mt-1"></p>
+                    <div id="folhaPixQr" class="w-56 h-56 mx-auto my-4 flex items-center justify-center bg-white rounded-xl"></div>
+                    <button onclick="copiarFolhaPix()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-semibold"><i class="fa-regular fa-copy mr-1"></i> Copiar código Pix</button>
+                    <button onclick="fecharFolhaPix(); switchDriverTab('payment');" class="w-full py-3 mt-2 rounded-xl border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 font-semibold">Ver pagamento</button>
+                </div>
+            </div>
+        </div>
+
         <!-- PAINEL MASTER (ADMINISTRAÇÃO) -->
         <section id="secMasterPanel" class="hidden space-y-6">
             <div class="masterTopo flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700">
@@ -3972,6 +3988,7 @@
             const hidePay = !!receiptOk || (expired && !parcial && !atrasoQrHoje) || noMethod;
             document.getElementById('drvPixKey').classList.toggle('hidden', hidePay);
             document.getElementById('drvPixDone').classList.toggle('hidden', !hidePay);
+            try { folhaPixAsaas(driver, exDrv, hidePay, hasCode || hasQr, deveExibirSaldo); } catch (e) {}
             const pNotice = document.getElementById('drvParcialNotice');
             if (pendParcial) {
                 pNotice.className = 'w-full mb-3 p-3 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 text-amber-900 dark:text-amber-100 text-xs text-left';
@@ -4115,6 +4132,35 @@
             i.placeholder = PIX_KEY_HINT[t] || '';
             i.inputMode = t === 'email' ? 'email' : (t === 'aleatoria' ? 'text' : 'numeric');
         }
+        // FOLHA DO PIX DO ASAAS: abre sozinha uma vez por Pix (cada QR do Asaas); o X fecha
+        const folhaPixVistos = new Set();
+        let folhaPixCodigo = '';
+        function folhaPixAsaas(driver, ex, hidePay, temPix, valor) {
+            const qr = ex && ex.asaas && ex.asaas.qr;
+            const folha = document.getElementById('folhaPix');
+            if (!qr || hidePay || !temPix) { folha.classList.add('hidden'); return; }
+            if (folhaPixVistos.has(qr)) return;
+            if (!state.viewingAs && typeof needsTermsAcceptance === 'function' && needsTermsAcceptance()) return;
+            folhaPixVistos.add(qr);
+            folhaPixCodigo = driver.pix_code || '';
+            document.getElementById('folhaPixValor').textContent = fmtMoney(valor || driver.pix_amount || 0);
+            document.getElementById('folhaPixVenc').textContent = driver.pix_due_at ? `Pague até ${fmtDue(driver.pix_due_at)} às 23:59` : '';
+            const box = document.getElementById('folhaPixQr');
+            if (driver.pix_qr_path) {
+                box.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-2xl text-gray-400"></i>';
+                fileUrl(driver.pix_qr_path).then(f => { box.innerHTML = `<img src="${f.url}" class="w-full h-full object-contain rounded">`; }).catch(() => { box.innerHTML = ''; });
+            } else if (driver.pix_code && pixValid(driver.pix_code)) {
+                box.innerHTML = ''; renderPixQr(box, driver.pix_code);
+            } else box.innerHTML = '';
+            folha.classList.remove('hidden');
+        }
+        function fecharFolhaPix() { document.getElementById('folhaPix').classList.add('hidden'); }
+        function copiarFolhaPix() {
+            const ok = () => showToast("Código Pix copiado!");
+            const reserva = () => { try { const t = document.createElement('textarea'); t.value = folhaPixCodigo; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); ok(); } catch (e) { showToast("Não foi possível copiar.", "error"); } };
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(folhaPixCodigo).then(ok, reserva); else reserva();
+        }
+
         function copyPixKey() {
             const input = document.getElementById('txtPixKey');
             const ok = () => showToast("Chave Pix copiada!");
