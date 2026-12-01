@@ -2,7 +2,7 @@
 // de músicas (JioSaavn API) nem sempre com o Radio Browser (o navegador bloqueia ou o servidor recusa).
 // Esta função busca no servidor e devolve ao app. Só aceita os caminhos que a aba usa (não é uma ponte aberta).
 // Sem login (verify_jwt: false); só responde ao endereço do app.
-const SAAVN = ['https://saavn.sumit.co/api', 'https://saavn.dev/api'];
+const SAAVN = ['https://melotune.harshbits.com/api', 'https://jio-saavn-api-sigma.vercel.app/api', 'https://saavn.sumit.co/api', 'https://saavn.dev/api'];
 const RADIO = ['https://de1.api.radio-browser.info/json', 'https://de2.api.radio-browser.info/json', 'https://fi1.api.radio-browser.info/json'];
 const ORIGENS = ['https://motoraapp.github.io', 'http://localhost', 'http://127.0.0.1'];
 // Servidor próprio do dono (cópia do jiosaavn-api na Vercel ou Cloudflare): só esses endereços são aceitos.
@@ -24,7 +24,7 @@ function cab(req: Request) {
   };
 }
 
-async function tentar(urls: string[], seg = 8): Promise<Response> {
+async function tentar(urls: string[], seg = 6): Promise<Response> {
   let ult = 'sem resposta';
   for (const u of urls) {
     try {
