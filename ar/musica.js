@@ -45,8 +45,24 @@ const youtube={nome:'Músicas',
  qGen:{'Gusttavo Lima':'Gusttavo Lima oficial',Sertanejo:'sertanejo 2025 oficial',Pagode:'pagode ao vivo oficial',MPB:'mpb classicos brasil',
   Funk:'funk brasil hits',Pop:'pop hits official audio',Rock:'rock classics official audio','Eletrônica':'electronic dance hits',
   'Lo-Fi':'lofi hip hop chill',Gospel:'gospel louvor brasil',Flashback:'flashback anos 80 90',Dormir:'musica relaxante para dormir'},
+ // Busca (01/12/2026): o echostreamz manda o cabeçalho CORS duplicado e o navegador recusa (só tocavam os Destaques).
+ // Agora busca primeiro no Piped (api.piped.private.coffee, CORS certo, testado ao vivo); o echostreamz fica de reserva.
+ piped:['https://api.piped.private.coffee'],
  async buscar(q){
   let ult=null;
+  for(const h of this.piped){
+   try{
+    const r=await fetchT(h+'/search?q='+encodeURIComponent(q)+'&filter=videos',{},8000);
+    if(!r.ok){ult=new Error('busca não respondeu ('+r.status+').');continue}
+    const d=await r.json(),vistos=new Set(),out=[];
+    for(const v of (d&&d.items)||[]){
+     const m=/[?&]v=([\w-]{11})/.exec(v.url||'');if(!m||v.isShort||!(v.duration>20)||vistos.has(m[1]))continue;vistos.add(m[1]);
+     out.push({id:'yt:'+m[1],f:'yt',vid:m[1],titulo:v.title||'Sem título',artista:v.uploaderName||'YouTube',dur:Number(v.duration)||0,capa:ytCapa(m[1])});
+     if(out.length>=25)break;
+    }
+    if(out.length)return out;
+   }catch(e){ult=e}
+  }
   for(const h of this.hosts){
    try{
     const r=await fetchT(h+'/api/v1/search?q='+encodeURIComponent(q)+'&type=video',{},8000);
