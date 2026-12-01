@@ -4008,6 +4008,7 @@
                 document.getElementById('drvPixDoneTitle').innerText = 'Nenhum Pix no momento';
                 document.getElementById('drvPixDoneText').innerText = 'Quando o locador enviar a cobrança, ela aparece aqui.';
             }
+            doneBox.classList.toggle('hidden', !hidePay); // so aparece quando nao ha forma de pagamento visivel
             if (!hidePay) {
                 document.getElementById('pixQrContainer').classList.toggle('hidden', !hasQr);
                 document.getElementById('drvPixCodeRow').classList.toggle('hidden', !hasCode);
