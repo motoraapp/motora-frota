@@ -1,6 +1,6 @@
 # Mapa de linhas do código (gerado por ferramentas/mapa.mjs, não edite à mão)
 
-Gerado em 01/12/2026, 19:17:21. Procure aqui com Grep e leia só as linhas indicadas.
+Gerado em 01/12/2026, 19:24:19. Procure aqui com Grep e leia só as linhas indicadas.
 Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 
 ## index.html (13894 linhas)
@@ -962,6 +962,11 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 15: limpar()
 17: configurar()
 23: enviar()
+
+## supabase/functions/ar-musica/index.ts (59 linhas)
+
+10: cab()
+22: tentar()
 
 ## supabase/functions/ar-siri/index.ts (28 linhas)
 

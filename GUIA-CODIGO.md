@@ -101,6 +101,7 @@ Horários (crons): ver `select jobname, schedule from cron.job` no Supabase (UTC
 | Assunto | Onde |
 |---|---|
 | Fontes (Músicas, Rádios, Audius, Internet Archive) | `saavn` (JioSaavn API: `pegar` com 2 endereços, `mapa`, `qGen` = busca de cada estilo), `radio` (Radio Browser: `pegar` com 3 endereços, só HTTPS, `tags`), `audius`, `archive`; tabela `F` |
+| Ponte no servidor (Músicas e Rádios) | `viaPonte`/`PONTE` em `ar/musica.js`; função `supabase/functions/ar-musica/index.ts` |
 | Lista, tocando agora e aba | `pintarLista`, `pintarTocando`, `pintarTopo`, `carregar`, `mostrar` |
 | Tocar, fila, aleatório, repetir | `tocarDe`, `tocar`, `prox`, `ant`, `pp`, `pular`, `sessao` (tela de bloqueio) |
 

@@ -8,6 +8,10 @@
 (function(){
 const $=i=>document.getElementById(i),abas=document.querySelector('.abas'),tv=$('pTv');if(!abas||!tv)return;
 const APP='nossa-casinha';
+// Ponte no servidor (função ar-musica do Supabase): o celular não consegue falar direto com o catálogo; se a ponte falhar, tenta direto.
+const PONTE='https://epswrtcwszhbapaxdpzz.supabase.co/functions/v1/ar-musica';
+async function viaPonte(par){const u=new URL(PONTE);for(const k in par)if(par[k])u.searchParams.set(k,par[k]);
+ const r=await fetch(u);if(!r.ok)throw new Error('servidor não respondeu ('+r.status+').');return r.json()}
 const ler=(k,d)=>{try{const v=localStorage.getItem('mus.'+k);return v?JSON.parse(v):d}catch(e){return d}};
 const gravar=(k,v)=>{try{localStorage.setItem('mus.'+k,JSON.stringify(v))}catch(e){}};
 const dec=s=>{if(!s||!/&[#a-z0-9]+;/i.test(s))return s||'';const e=document.createElement('textarea');e.innerHTML=s;return e.value};
@@ -25,6 +29,7 @@ const saavn={nome:'Músicas',
   'Românticas':'romanticas',Gospel:'gospel louvor',Jazz:'smooth jazz','Clássica':'classical piano',Dormir:'sleep relaxing'},
  async pegar(cam,par){
   let ult=null;
+  try{const id=cam.startsWith('/songs/')?decodeURIComponent(cam.slice(7)):'';const j=await viaPonte({s:'sv',q:par.query,id});return j.data||j}catch(e){ult=e}
   for(const b of this.bases){
    try{
     const u=new URL(b+cam);for(const k in par)if(par[k]!==undefined&&par[k]!=='')u.searchParams.set(k,par[k]);
@@ -70,13 +75,15 @@ const radio={nome:'Rádios',
   Gospel:{tag:'gospel',cc:'BR'},Jazz:{tag:'jazz'},'Clássica':{tag:'classical'}},
  async pegar(par){
   let ult=null;
-  for(const b of this.bases){
-   try{
+  const fontes=[()=>viaPonte(Object.assign({s:'rb'},par))].concat(this.bases.map(b=>async()=>{
     const u=new URL(b+'/stations/search');
     u.searchParams.set('hidebroken','true');u.searchParams.set('order','clickcount');u.searchParams.set('reverse','true');u.searchParams.set('limit','60');
     for(const k in par)if(par[k])u.searchParams.set(k,par[k]);
-    const r=await fetch(u);if(!r.ok){ult=new Error('rádios não responderam ('+r.status+').');continue}
-    const raw=await r.json(),vistos=new Set(),out=[];
+    const r=await fetch(u);if(!r.ok)throw new Error('rádios não responderam ('+r.status+').');return r.json()}));
+  for(const pegarLista of fontes){
+   try{
+    const raw=await pegarLista(),vistos=new Set(),out=[];
+    if(!Array.isArray(raw))throw new Error('resposta estranha das rádios.');
     for(const s of raw){
      const st=s.url_resolved||s.url||'';
      if(!/^https:\/\//i.test(st)||vistos.has(st))continue;
@@ -220,7 +227,7 @@ async function carregar(){const n=++pedido;msg('');
   E.g!=='Todos'?E.g:(E.f==='au'?'Em alta nesta semana':'Mais ouvidas');
  $('mLis').innerHTML='<li class="mesq"></li>'.repeat(5);
  try{const l=E.q?await fo.buscar(E.q):await fo.alta(E.g);if(n!==pedido)return;E.lista=l;if(!l.length)msg('Nada encontrado.');pintarLista()}
- catch(e){if(n!==pedido)return;E.lista=[];pintarLista();msg('Não deu para carregar: '+(e.message||'sem internet?'))}}
+ catch(e){if(n!==pedido)return;E.lista=[];pintarLista();msg(E.f==='sv'?'O catálogo de músicas está fora do ar agora. Tente de novo daqui a pouco ou toque em Rádios.':'Não deu para carregar: '+(e.message||'sem internet?'))}}
 
 /* ---------- Tocar ---------- */
 function tocarDe(lista,i){erros=0;let f=lista.slice(),k=i;
