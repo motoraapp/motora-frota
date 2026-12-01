@@ -27,6 +27,7 @@ async function tentar(urls: string[], seg = 8): Promise<Response> {
       if (r.ok) return r;
       ult = 'status ' + r.status;
     } catch (e) { ult = String((e as Error)?.message || e); }
+    console.error('ar-musica falhou', u.split('?')[0], ult);
   }
   throw new Error(ult);
 }
@@ -37,6 +38,14 @@ Deno.serve(async (req: Request) => {
   if (req.method !== 'GET') return new Response('{"erro":"use GET"}', { status: 405, headers: h });
   const p = new URL(req.url).searchParams;
   const s = p.get('s');
+  if (s === 'diag') { // conferência rápida: responde se cada servidor está no ar
+    const out: Record<string, string> = {};
+    for (const b of [...SAAVN.map(x => x + '/search/songs?query=hits&limit=1'), ...RADIO.map(x => x + '/stations/search?limit=1')]) {
+      try { const r = await fetch(b, { signal: AbortSignal.timeout(8000) }); out[b.split('?')[0]] = 'status ' + r.status; }
+      catch (e) { out[b.split('?')[0]] = 'erro: ' + String((e as Error)?.message || e).slice(0, 160); }
+    }
+    return new Response(JSON.stringify(out), { status: 200, headers: h });
+  }
   try {
     let urls: string[] = [];
     if (s === 'sv') {
