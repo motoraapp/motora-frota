@@ -5482,6 +5482,30 @@
             const n = Number(t);
             return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
         }
+        // Campo de valor com centavos automáticos (02/12/2026, pedido do dono): os números entram
+        // pela direita e os 2 últimos são os centavos (42665 → 426,65), como no app do banco.
+        function fmtCentavos(dig) {
+            dig = String(dig || '').replace(/\D/g, '').replace(/^0+/, '').slice(0, 11);
+            return dig ? (Number(dig) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+        }
+        function mascaraCentavos(el) {
+            if (!el || el.dataset.centavos) return;
+            el.dataset.centavos = '1';
+            el.setAttribute('inputmode', 'numeric');
+            const fim = () => { try { const n = el.value.length; el.setSelectionRange(n, n); } catch (_) {} };
+            el.addEventListener('input', () => { el.value = fmtCentavos(el.value); fim(); });
+            el.addEventListener('paste', e => {
+                const t = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+                const n = parseMoney(t);
+                if (n == null) return;
+                e.preventDefault();
+                el.value = fmtCentavos(Math.round(n * 100));
+                fim();
+            });
+            el.addEventListener('focus', () => setTimeout(fim, 0));
+            el.addEventListener('click', fim);
+        }
+        ['appAmount', 'appExpAmount', 'expAmount'].forEach(id => mascaraCentavos(document.getElementById(id)));
         function fmtMoney(n) { return Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
         function fmtDate(d) { return d ? new Date(String(d).length === 10 ? d + 'T12:00:00-03:00' : d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '-'; }
         function todayISO() { return new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }); }
@@ -6841,7 +6865,7 @@ td{padding:5px 4px;border-bottom:1px solid #f3f4f6;vertical-align:top;word-wrap:
                     else { fillExpenseTypes('__new'); document.getElementById('expNewTypeBox').classList.remove('hidden'); document.getElementById('expNewType').value = String(x.tipo).trim(); }
                     got.push('tipo');
                 }
-                if (x.valor != null && !isNaN(Number(x.valor))) { document.getElementById('expAmount').value = Number(x.valor).toFixed(2).replace('.', ','); got.push('valor'); }
+                if (x.valor != null && !isNaN(Number(x.valor))) { document.getElementById('expAmount').value = fmtCentavos(Math.round(Number(x.valor) * 100)); got.push('valor'); }
                 if (okDateISO(x.data)) { document.getElementById('expDate').value = x.data; got.push('data'); }
                 const desc = [x.descricao, x.estabelecimento].filter(Boolean).join(' - ');
                 if (desc) { document.getElementById('expDesc').value = desc.slice(0, 200); got.push('descrição'); }
@@ -9922,7 +9946,7 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
                 const apps = ['Uber', '99', 'inDrive', 'Outro'];
                 const app = apps.find(a => a.toLowerCase() === String(x.app || '').toLowerCase());
                 if (app) { document.getElementById('appName').value = app; got.push('aplicativo'); }
-                if (x.valor_total != null && !isNaN(Number(x.valor_total))) { document.getElementById('appAmount').value = Number(x.valor_total).toFixed(2).replace('.', ','); got.push('valor'); }
+                if (x.valor_total != null && !isNaN(Number(x.valor_total))) { document.getElementById('appAmount').value = fmtCentavos(Math.round(Number(x.valor_total) * 100)); got.push('valor'); }
                 // data: o dia do ganho (se só um dia teve ganho), senão o último dia do período (nunca depois de hoje)
                 const dias = (Array.isArray(x.dias_com_ganho) ? x.dias_com_ganho : []).filter(okDateISO);
                 let dia = dias.length === 1 ? dias[0] : (okDateISO(x.periodo_inicio) && x.periodo_inicio === x.periodo_fim ? x.periodo_inicio : (okDateISO(x.periodo_fim) ? x.periodo_fim : null));
