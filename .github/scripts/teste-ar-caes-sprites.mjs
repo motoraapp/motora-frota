@@ -209,7 +209,11 @@ await t('motor: anda pela rota e nunca muda a altura do cachorro na tela', () =>
   const andar = m.slice(m.indexOf('function andar('), m.indexOf('function rodarTarefa('));
   assert.match(andar, /rota\(d\.x, d\.y, t\.x, t\.y/);
   assert.ok(!/d\.y \+=|d\.y -=/.test(m), 'o y do cachorro não pode andar aos poucos (diagonal)');
-  const ys = [...m.matchAll(/d\.y = ([^;]+);/g)].map((x) => x[1].trim());
+  // exceção (pedido do dono, 02/12/2026): o dono pode ARRASTAR o cachorro com o dedo para qualquer lugar (só nesse trecho)
+  const ia = m.indexOf('// Toque no cachorro: soltar sem mexer'), ib = m.indexOf('const soltarDedo', ia);
+  assert.ok(ia > 0 && ib > ia, 'trecho do arrastar com o dedo não encontrado');
+  assert.ok(/d\.arrastado = true/.test(m.slice(ia, ib)), 'o arrastar precisa marcar d.arrastado (a rota fica parada enquanto o dedo segura)');
+  const ys = [...(m.slice(0, ia) + m.slice(ib)).matchAll(/d\.y = ([^;]+);/g)].map((x) => x[1].trim());
   for (const y of ys) assert.ok(['p.y', 'c.y', 't.y'].includes(y), `d.y = ${y}: só a rota (fora da tela), casa ou aparecer podem mudar a altura`);
   // regressão: antes do xixi o cachorro "cheirava" com a ação de comer e aparecia o desenho comendo sem tigela
   const xixi = m.slice(m.indexOf('xixi(d) {'), m.indexOf('patrulha('));

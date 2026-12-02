@@ -96,7 +96,14 @@ export function iniciarCachorros(op = {}) {
     caes.push(d); ordem.push(d);
   });
 
+  // Lugar escolhido pelo dono (02/12/2026): arrastar o cachorro com o dedo e soltar muda a "casa" dele (guardada neste celular,
+  // em fração da tela). Sem lugar guardado, a casa é na barra de baixo, ao lado de 🍖 e 💧.
+  const CASAS = 'casinha_caes_lugar';
+  let lugares = {}; try { lugares = JSON.parse(localStorage.getItem(CASAS) || '{}') || {}; } catch {}
+  const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
   function casa(d) {
+    const s = lugares[d.cfg.id];
+    if (s) return { x: limitar(s.fx * W(), 24, W() - 24), y: limitar(s.fy * H(), d.altCab + 20, H() - 8) };
     const r = barra.el.getBoundingClientRect(), x0 = 128, w = Math.max(120, W() - x0 - 24);
     return { x: x0 + (w * (d.i + 0.5)) / cfgs.length, y: r.top + Math.min(r.height * 0.78, 46) };
   }
@@ -430,6 +437,8 @@ export function iniciarCachorros(op = {}) {
     }
     return melhor;
   }
+  // Toque no cachorro: soltar sem mexer = carinho (tocar); mexer o dedo mais de 8 px = arrastar para outro lugar.
+  let arr = null;
   ouvir(window, 'pointerdown', (e) => {
     if (e.target.closest?.('[data-sem-caes], .caes-item')) return; // janelas por cima e a barra continuam normais
     const d = acharCao(e.clientX, e.clientY);
@@ -437,8 +446,33 @@ export function iniciarCachorros(op = {}) {
     e.stopPropagation(); e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault();
     engolir = performance.now();
     acordarAudio();
-    tocar(d);
+    arr = { d, id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: d.x - e.clientX, dy: d.y - e.clientY, mexeu: false };
   }, { capture: true });
+  ouvir(window, 'pointermove', (e) => {
+    if (!arr || e.pointerId !== arr.id) return;
+    const d = arr.d;
+    if (!arr.mexeu && Math.hypot(e.clientX - arr.x0, e.clientY - arr.y0) > 8) {
+      arr.mexeu = true; d.arrastado = true; d.tarefas = []; d.tarefa = null; d.ocupado = true; d.dormindo = false; d.cochiloAte = 0;
+      d.acordadoAte = tempo + 25; setAcao(d, 'frente');
+    }
+    if (arr.mexeu) {
+      d.x = limitar(e.clientX + arr.dx, 24, W() - 24); d.y = limitar(e.clientY + arr.dy, d.altCab + 20, H() - 8);
+      engolir = performance.now();
+    }
+  }, { capture: true });
+  const soltarDedo = (e, ok) => {
+    if (!arr || e.pointerId !== arr.id) return;
+    const { d, mexeu } = arr; arr = null; engolir = performance.now();
+    if (!mexeu) { if (ok) tocar(d); return; }
+    d.arrastado = false; d.ocupado = false;
+    lugares[d.cfg.id] = { fx: d.x / W(), fy: d.y / H() };
+    try { localStorage.setItem(CASAS, JSON.stringify(lugares)); } catch {}
+    tarefas(d, [{ t: 'acao', a: 'shake', dur: 0.8 }, { t: 'fn', f: () => balao(d, '♥', 0.9) }, { t: 'acao', a: 'idle', dur: 0.4 }], false);
+  };
+  ouvir(window, 'pointerup', (e) => soltarDedo(e, true), { capture: true });
+  ouvir(window, 'pointercancel', (e) => soltarDedo(e, false), { capture: true });
+  // no iPhone, dedo que começou num cachorro não rola a página (senão o arrastar vira rolagem)
+  ouvir(window, 'touchmove', (e) => { if (arr && e.cancelable) e.preventDefault(); }, { passive: false, capture: true });
   ouvir(window, 'click', (e) => { if (performance.now() - engolir < 700) { e.stopPropagation(); e.stopImmediatePropagation(); e.preventDefault(); } }, { capture: true });
   ouvir(window, 'pointermove', (e) => { dedo.x = e.clientX; dedo.y = e.clientY; dedo.em = tempo; }, { passive: true });
   ouvir(window, 'resize', tamanhoTela);
@@ -568,7 +602,7 @@ export function iniciarCachorros(op = {}) {
   const porY = (a, b) => a.y - b.y;
   function atualizar(d, dt) {
     d.t += dt; d.tA += dt; d.tAnt += dt; if (d.mist < 1) d.mist = Math.min(1, d.mist + dt / MISTURA);
-    rodarTarefa(d, dt); ocioso(d, dt);
+    if (!d.arrastado) { rodarTarefa(d, dt); ocioso(d, dt); }
     ACOES[d.acao](d.pa, d.tA, d);
     if (d.mist < 1) {
       ACOES[d.acaoAnt](d.pb, d.tAnt, d);
@@ -618,6 +652,12 @@ export function iniciarCachorros(op = {}) {
     definirSom(v) { som = !!v; try { localStorage.setItem('casinha_caes_som', som ? '1' : '0'); } catch {} if (som) acordarAudio(); },
     get som() { return som; },
     destacarJogo() { barra.destacar(); },
+    // devolve os cachorros para a barra de baixo (esquece os lugares escolhidos com o dedo)
+    voltarParaBarra() {
+      lugares = {}; try { localStorage.removeItem(CASAS); } catch {}
+      for (const d of caes) if (!d.arrastado) tarefas(d, voltarParaCasa(d, 'run'), false);
+    },
+    get temLugar() { return Object.keys(lugares).length > 0; },
     reler: lerAmbiente,
     ambiente: amb,
     estilo: gl ? '3d' : 'sprites do dono',

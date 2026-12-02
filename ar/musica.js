@@ -140,7 +140,7 @@ const arte=(t,c)=>{const s=capaP(t);return s?'<img class="'+c+'" src="'+esc(s)+'
 const st=document.createElement('style');st.textContent=
 'body.mus-on{background:#121212}html.mus-trava{overflow:hidden}'+
 ':where(#pMus) button{background:none;padding:0;border-radius:0;min-height:0;font-size:inherit;font-weight:inherit;color:inherit;text-align:inherit}'+
-'#pMus{width:100%;max-width:440px;display:flex;flex-direction:column;padding-bottom:150px;color:#fff}#pMus :focus-visible,#aba-mus:focus-visible{outline:2px solid #1DB954;outline-offset:2px}'+
+'#pMus{width:100%;max-width:440px;display:flex;flex-direction:column;padding-bottom:calc(var(--mdock,120px) + 30px);color:#fff}#pMus :focus-visible,#aba-mus:focus-visible{outline:2px solid #1DB954;outline-offset:2px}'+
 '#pMus svg,#aba-mus svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#aba-mus svg{width:22px;height:22px}'+
 '.mh1{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:6px 0 14px}.mh2{font-size:17px;font-weight:800;margin:6px 0 12px}'+
 '.mchips{display:flex;gap:8px;margin-bottom:16px;overflow-x:auto;scrollbar-width:none}.mchips::-webkit-scrollbar,.mcar::-webkit-scrollbar{display:none}'+
@@ -179,7 +179,7 @@ const st=document.createElement('style');st.textContent=
 '#mAj{margin-top:26px}#mAj p{color:#b3b3b3;font-size:14px;margin:8px 0}#mChF{flex-wrap:nowrap}#mChF input{flex:1;min-width:0}'+
 '#mChF button{flex:none;background:#1DB954;color:#000;border-radius:999px;padding:0 18px;min-height:44px;font-weight:700}'+
 '#mDock{position:fixed;left:0;right:0;bottom:0;z-index:58;padding:14px 8px env(safe-area-inset-bottom);display:flex;flex-direction:column;align-items:center;background:linear-gradient(180deg,rgba(18,18,18,0) 0,rgba(18,18,18,.9) 34%,#121212 70%)}'+
-'body.com-caes #mDock{bottom:calc(62px + env(safe-area-inset-bottom));padding-bottom:0}'+
+'body.mus-on .caes-barra{bottom:var(--mdock,0px);height:62px;padding-bottom:0;background:#121212;border-top:0}body.com-caes #mDock{padding-top:0;background:#121212}'+
 '#mMini,.mnav{width:100%;max-width:440px}#mMini{position:relative;display:flex;align-items:center;gap:2px;height:58px;border-radius:8px;padding:0 4px 0 8px;overflow:hidden;margin-bottom:4px;box-shadow:0 4px 14px rgba(0,0,0,.4)}#mMini[hidden]{display:none}'+
 '.mmopen{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:100%}#mmC{width:42px;height:42px;border-radius:4px;object-fit:cover;background:#282828;flex:none}'+
 '.mmt{min-width:0}.mmt b,.mmt span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mmt b{font-size:14px;font-weight:600}.mmt span{font-size:13px;color:rgba(255,255,255,.7)}'+
@@ -200,8 +200,8 @@ const st=document.createElement('style');st.textContent=
 '.mtem{display:flex;justify-content:space-between;color:rgba(255,255,255,.7);font-size:12px;font-variant-numeric:tabular-nums;margin-top:-10px}#mFull.vivo .mtem{margin-top:0}'+
 '.mctl{display:flex;justify-content:space-between;align-items:center}.mctl button{width:48px;height:48px;display:grid;place-items:center}.mctl button svg{width:28px;height:28px}'+
 '.mctl .mpp{width:66px;height:66px;border-radius:50%;background:#fff;color:#000}.mctl button[aria-pressed=true]{color:#1DB954}'+
-'#mMsg{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 140px);z-index:85;background:#fff;color:#121212;font-size:14px;font-weight:600;padding:10px 16px;border-radius:8px;max-width:calc(100% - 32px);box-shadow:0 6px 20px rgba(0,0,0,.45)}'+
-'#mMsg:empty{display:none}body.com-caes #mMsg{bottom:calc(env(safe-area-inset-bottom) + 202px)}'+
+'#mMsg{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--mdock,120px) + 12px);z-index:85;background:#fff;color:#121212;font-size:14px;font-weight:600;padding:10px 16px;border-radius:8px;max-width:calc(100% - 32px);box-shadow:0 6px 20px rgba(0,0,0,.45)}'+
+'#mMsg:empty{display:none}body.com-caes #mMsg{bottom:calc(var(--mdock,120px) + 74px)}'+
 '@media(max-width:360px){#aba-mus svg{display:none}}@media(prefers-reduced-motion:reduce){#mFull{transition:none}}';
 document.head.append(st);
 
@@ -224,6 +224,11 @@ px.innerHTML=
   '<button id="mRep" aria-label="Repetir" aria-pressed="false">'+ic('rep')+'</button></div></div>'+
  '<p id="mMsg" role="status" aria-live="polite"></p>';
 const au=document.createElement('audio');au.preload='none';px.append(au);
+// Altura do rodapé da música (--mdock): na aba Música a barra dos cachorros (🍖 💧) fica logo ACIMA do menu Início/Buscar/Biblioteca,
+// que fica no rodapé como no Spotify. O 'resize' avisa os cachorros para irem para a barra no lugar novo.
+let mdockAnt=-1;function medirDock(){const h=px.hidden?0:$('mDock').offsetHeight;if(h===mdockAnt)return;mdockAnt=h;
+ document.documentElement.style.setProperty('--mdock',h+'px');window.dispatchEvent(new Event('resize'))}
+if('ResizeObserver' in window)new ResizeObserver(medirDock).observe($('mDock'));
 px.addEventListener('error',e=>{const im=e.target;if(im&&im.tagName==='IMG'&&(im.classList.contains('mca')||im.classList.contains('mra')))im.removeAttribute('src')},true);
 
 /* ---------- Estado ---------- */
@@ -443,7 +448,7 @@ $('mRep').onclick=()=>{E.rep={nao:'todas',todas:'uma',uma:'nao'}[E.rep];gravar('
 
 /* ---------- Aba ---------- */
 let abriu=false;
-function mostrar(on){px.hidden=!on;document.body.classList.toggle('mus-on',on);if(!on){if(E.aberto)abrirFull(false);return}
+function mostrar(on){px.hidden=!on;document.body.classList.toggle('mus-on',on);medirDock();if(!on){if(E.aberto)abrirFull(false);return}
  for(const id of ['pAr','pTv','pBox'])if($(id))$(id).hidden=true;
  for(const x of abas.children){const s=x===bt;x.setAttribute('aria-selected',s);x.tabIndex=s?0:-1}
  try{localStorage.setItem('aba','mus')}catch(e){}

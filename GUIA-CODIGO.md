@@ -106,3 +106,6 @@ Horários (crons): ver `select jobname, schedule from cron.job` no Supabase (UTC
 | Origem (fora do Git) | PC do dono, `Desktop/Thiago/cachorro`: `animar.html` e `ferramentas/` (`recortar.py`, `listar_poses.py`, `testar_pose.py`, `verificar_movimentos.py`, `publicar.py`) |
 | Teste | `.github/scripts/teste-ar-cachorros.mjs` |
 | Cachorros da tela do app (sprites do dono) | `ar/caes/desenho.js`: `quadroDe` (que desenho cada ação mostra: giro antes de deitar, tremor, respiração, piscar) e `desenharCao`; `ar/caes/sprites-dados.js` (gerado por `ferramentas/caes-sprites.ps1`); `ar/caes/rota.js` (só horizontal, troca de faixa fora da tela); comportamento em `ar/caes/dogs3d.js` (`EVENTOS`, `ocioso`, `ranzinza`, `irDormir`, `andar`) |
+| Arrastar cachorro com o dedo / lugar guardado | `ar/caes/dogs3d.js`: `casa` (lê `casinha_caes_lugar`), `soltarDedo`, `voltarParaBarra` (botão `bCaesLugar` em `ar/caes/iniciar.js`) |
+| Aba Música do Nossa casinha | `ar/musica.js` (tudo: fontes `youtube`/`radio`/`audius`, telas `vInicio`/`vBuscar`/`vBib`/`vLista`, player `tocar`/`pintarTocando`, rodapé `medirDock`) |
+| Claudinho (botão fixo de microfone) | `ar/index.html`, bloco "// Claudinho direto": `#cldBox`, `#clPop`, `abrirPop`, `pintarStatus`, `pintarMsgs`/`sinal` |

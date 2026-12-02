@@ -49,12 +49,14 @@ async function pintar(aviso) {
   $('bCaes').textContent = caes ? 'Desligar cachorros' : 'Ligar cachorros';
   $('bSom').textContent = caes && caes.som ? 'Desligar som dos latidos' : 'Ligar som dos latidos';
   $('bSom').disabled = !caes;
+  $('bCaesLugar').disabled = !caes;
   const s = await avisos.situacao();
   $('bCaesAv').textContent = s === 'ativo' ? 'Parar de avisar (fome e sede)' : 'Avisar quando estiverem com fome ou sede 🔔';
   $('caesInstalar').hidden = s !== 'instalar';
   $('caesAvTxt').textContent = aviso || TXT[s] || '';
 }
 $('bCaes').onclick = () => { if (caes) { desligar(); gravarLS('casinha_caes_off', '1'); } else { gravarLS('casinha_caes_off', '0'); ligar(); } pintar(); };
+$('bCaesLugar').onclick = () => { if (caes) caes.voltarParaBarra(); };
 $('bSom').onclick = () => { if (caes) { caes.definirSom(!caes.som); pintar(); } };
 $('bCaesAv').onclick = async () => {
   const b = $('bCaesAv'); b.disabled = true; let aviso = '';
