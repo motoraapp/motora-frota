@@ -5,7 +5,6 @@
 //  • Músicas (padrão): busca no Piped (api.piped.private.coffee; o echostreamz fica de reserva, mas manda CORS duplicado)
 //    e toca a faixa completa pelo player oficial do YouTube (IFrame Player API), com botão opcional de vídeo;
 //  • Rádios ao vivo: Radio Browser — 40 mil+ rádios HTTPS do Brasil e do mundo;
-//  • Audius: streaming MP3 livre direto.
 // Nada carrega antes de abrir a aba (os botões do ar e da TV continuam rápidos). Curtidas e recentes ficam só neste celular.
 (function(){
 const $=i=>document.getElementById(i),abas=document.querySelector('.abas'),tv=$('pTv');if(!abas||!tv)return;
@@ -112,19 +111,7 @@ const radio={nome:'Rádios',
  buscar(q){return this.pegar({name:q})},
  async url(t){if(!t.stream)throw new Error('sem link da rádio');return t.stream}};
 
-const audius={nome:'Audius',base:'https://api.audius.co/v1',
- generos:['Todos','Electronic','Hip-Hop/Rap','Pop','Rock','R&B/Soul','Lo-Fi','Latin','Jazz','Acoustic','Classical'],
- async pegar(cam,par){const u=new URL(this.base+cam);u.searchParams.set('app_name',APP);for(const k in par)if(par[k])u.searchParams.set(k,par[k]);
-  const ch=ler('chave',''),r=await fetchT(u,{headers:ch?{Authorization:'Bearer '+ch}:{}},7000);
-  if(r.status===401||r.status===403)throw new Error('o Audius pediu uma chave. Veja "Ajustes da música" em Sua Biblioteca.');
-  if(!r.ok)throw new Error('o Audius não respondeu ('+r.status+').');return (await r.json()).data||[]},
- mapa(t){return{id:'au:'+t.id,f:'au',raw:t.id,titulo:t.title,artista:(t.user&&t.user.name)||'Desconhecido',
-  capa:(t.artwork&&(t.artwork['480x480']||t.artwork['150x150']))||'',dur:t.duration||0}},
- async alta(g){return (await this.pegar('/tracks/trending',{time:'week',genre:g==='Todos'?'':g})).filter(t=>t.is_streamable!==false).map(t=>this.mapa(t))},
- async buscar(q){return (await this.pegar('/tracks/search',{query:q})).filter(t=>t.is_streamable!==false).map(t=>this.mapa(t))},
- async url(t){const u=new URL(this.base+'/tracks/'+t.raw+'/stream');u.searchParams.set('app_name',APP);const ch=ler('chave','');if(ch)u.searchParams.set('api_key',ch);return u.href}};
-
-const F={yt:youtube,rb:radio,au:audius};
+const F={yt:youtube,rb:radio}; // Audius retirado em 02/12/2026 (pedido do dono: só artistas desconhecidos)
 
 /* ---------- Cores e capas ---------- */
 const CORES=['#E13300','#1E3264','#8400E7','#E8115B','#148A08','#BC5900','#509BF5','#AF2896','#27856A','#477D95','#D84000','#7358FF','#0D73EC','#E91429','#8D67AB','#A56752'];
@@ -176,8 +163,7 @@ const st=document.createElement('style');st.textContent=
 '.mbrowse{display:grid;grid-template-columns:1fr 1fr;gap:12px}.mbt{height:92px;border-radius:8px;padding:12px;font-size:17px;font-weight:800;display:flex;align-items:flex-start;overflow:hidden}'+
 '.mlib{display:flex;align-items:center;gap:12px;width:100%;padding:8px 0}.mla{width:64px;height:64px;border-radius:4px;display:grid;place-items:center;flex:none;color:#fff}'+
 '.mlib b{display:block;font-size:16px;font-weight:600}.mlib small{display:block;color:#b3b3b3;font-size:13.5px;margin-top:2px}'+
-'#mAj{margin-top:26px}#mAj p{color:#b3b3b3;font-size:14px;margin:8px 0}#mChF{flex-wrap:nowrap}#mChF input{flex:1;min-width:0}'+
-'#mChF button{flex:none;background:#1DB954;color:#000;border-radius:999px;padding:0 18px;min-height:44px;font-weight:700}'+
+'#mAj{margin-top:26px}#mAj p{color:#b3b3b3;font-size:14px;margin:8px 0}'+
 '#mDock{position:fixed;left:0;right:0;bottom:0;z-index:58;padding:14px 8px env(safe-area-inset-bottom);display:flex;flex-direction:column;align-items:center;background:linear-gradient(180deg,rgba(18,18,18,0) 0,rgba(18,18,18,.9) 34%,#121212 70%)}'+
 'body.mus-on .caes-barra{bottom:var(--mdock,0px);height:62px;padding-bottom:0;background:#121212;border-top:0}body.com-caes #mDock{padding-top:0;background:#121212}'+
 '#mMini,.mnav{width:100%;max-width:440px}#mMini{position:relative;display:flex;align-items:center;gap:2px;height:58px;border-radius:8px;padding:0 4px 0 8px;overflow:hidden;margin-bottom:4px;box-shadow:0 4px 14px rgba(0,0,0,.4)}#mMini[hidden]{display:none}'+
@@ -234,7 +220,7 @@ px.addEventListener('error',e=>{const im=e.target;if(im&&im.tagName==='IMG'&&(im
 /* ---------- Estado ---------- */
 const fonteSalva=ler('fonte4','yt');
 const E={f:F[fonteSalva]?fonteSalva:'yt',view:'inicio',voltar:'inicio',pl:null,plLista:[],q:'',fila:[],i:-1,ctx:'',
- curt:ler('curtidas',[]),rec:ler('recentes',[]),alea:ler('alea',false),rep:ler('rep','nao'),tocando:false,verVid:false,aberto:false};
+ curt:ler('curtidas',[]).filter(t=>F[t.f]),rec:ler('recentes',[]).filter(t=>F[t.f]),alea:ler('alea',false),rep:ler('rep','nao'),tocando:false,verVid:false,aberto:false};
 const atual=()=>E.fila[E.i];
 const curtiu=t=>E.curt.some(x=>x.id===t.id);
 const qtd=(n,um,v)=>n+' '+(n===1?um:v);
@@ -250,7 +236,7 @@ const secs=()=>E.f==='yt'?['Destaques'].concat(youtube.generos):F[E.f].generos.s
 function nomeG(g){if(g==='lk')return'Músicas Curtidas';if(g==='rec')return'Tocadas recentemente';
  if(E.f==='yt')return g==='Destaques'?'Destaques do momento':g==='Dormir'?'Para dormir':g;
  if(E.f==='rb')return g==='Brasil'?'Rádios do Brasil':'Rádios · '+g;
- return g==='Todos'?'Em alta no Audius':g}
+ return g}
 const corPl=g=>g==='lk'?'#5038a0':g==='rec'?'#2e5c7a':corG(Math.max(0,secs().indexOf(g)));
 const cache=new Map();
 function listaDe(g){if(g==='lk')return Promise.resolve(E.curt.slice());if(g==='rec')return Promise.resolve(E.rec.slice());
@@ -258,7 +244,7 @@ function listaDe(g){if(g==='lk')return Promise.resolve(E.curt.slice());if(g==='r
 
 /* ---------- Telas ---------- */
 let rTok=0,bTok=0,io=null,espera=0;
-const chips=()=>'<div class="mchips" role="group" aria-label="De onde vêm as músicas">'+[['yt','Músicas'],['rb','Rádios'],['au','Audius']]
+const chips=()=>'<div class="mchips" role="group" aria-label="De onde vêm as músicas">'+[['yt','Músicas'],['rb','Rádios']]
  .map(([k,n])=>'<button data-f="'+k+'" aria-pressed="'+(E.f===k)+'">'+n+'</button>').join('')+'</div>';
 const vaz='<li class="mesqr"></li>'.repeat(6);
 function render(){rTok++;if(io){io.disconnect();io=null}
@@ -321,9 +307,7 @@ function vBib(m){
   '<button class="mlib" data-g="lk"><span class="mla" style="background:linear-gradient(135deg,#450af5,#c4efd9)">'+ic('like')+'</span><span><b>Músicas Curtidas</b><small>Playlist · '+qtd(E.curt.length,'item','itens')+'</small></span></button>'+
   '<button class="mlib" data-g="rec"><span class="mla" style="background:#2e5c7a">'+ic('rel')+'</span><span><b>Tocadas recentemente</b><small>'+qtd(E.rec.length,'item','itens')+'</small></span></button>'+
   '<details id="mAj"><summary>Ajustes da música</summary><p><b>Músicas</b> busca faixas completas e toca pelo player oficial do YouTube (no player aberto, toque na câmera para ver o vídeo). '+
-  '<b>Rádios</b> toca mais de 40 mil estações ao vivo e <b>Audius</b> toca MP3 livre. Curtidas e recentes ficam só neste celular.</p>'+
-  '<form id="mChF" class="r"><input id="mCh" type="password" autocomplete="off" placeholder="Chave do Audius (opcional)" aria-label="Chave do Audius"><button>Salvar</button></form></details>';
- $('mChF').onsubmit=e=>{e.preventDefault();gravar('chave',$('mCh').value.trim());$('mCh').value='';cache.clear();msg('Chave salva neste celular.')}}
+  '<b>Rádios</b> toca mais de 40 mil estações ao vivo. Curtidas e recentes ficam só neste celular.</p></details>'}
 
 $('mMain').addEventListener('click',e=>{
  const ch=e.target.closest('.mchips button');if(ch){if(E.f!==ch.dataset.f){E.f=ch.dataset.f;gravar('fonte4',E.f);render()}return}
