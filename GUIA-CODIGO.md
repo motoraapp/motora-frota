@@ -109,3 +109,4 @@ Horários (crons): ver `select jobname, schedule from cron.job` no Supabase (UTC
 | Arrastar cachorro com o dedo / lugar guardado | `ar/caes/dogs3d.js`: `casa` (lê `casinha_caes_lugar`), `soltarDedo`, `voltarParaBarra` (botão `bCaesLugar` em `ar/caes/iniciar.js`) |
 | Aba Música do Nossa casinha | `ar/musica.js` (tudo: fontes `youtube`/`radio`, telas `vInicio`/`vBuscar`/`vBib`/`vLista`, player `tocar`/`pintarTocando`, rodapé `medirDock`) |
 | Claudinho (botão fixo de microfone) | `ar/index.html`, bloco "// Claudinho direto": `#cldBox`, `#clPop`, `abrirPop`, `pintarStatus`, `pintarMsgs`/`sinal` |
+| Metas (aplicativo e aluguéis) | `#finMetas`, `renderMetas`, `metaApp`, `metaAluguel` |
