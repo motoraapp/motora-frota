@@ -6227,6 +6227,7 @@
             return ok ? `<p class="text-sm font-semibold" style="color:var(--pay,#16a34a)"><i class="fa-solid fa-circle-check mr-1"></i>${txtOk}</p>`
                 : `<p class="text-sm font-semibold" style="color:#d97706"><i class="fa-solid fa-triangle-exclamation mr-1"></i>${txtNao}</p>`;
         }
+        const metaDados = { app: null, alu: null };
         function metaApp() {
             // Meta mensal: R$ 2.500 por semana de 6 dias = R$ 416,67 por dia trabalhado (seg a sáb).
             // Meta do mês = dias de segunda a sábado do mês × R$ 416,67 (pedido da Dara, 02/12/2026).
@@ -6243,17 +6244,19 @@
             const falta = Math.max(0, metaMes - feito);
             const restantes = uteisMes - uteisAteHoje + (util(hoje) ? 1 : 0); // dias de trabalho que faltam, contando hoje
             const nomeMes = new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long' });
+            metaDados.app = { hoje, ini, fimMes, diasMes, porDia, metaMes, feito, uteisMes, uteisAteHoje, restantes, falta, nomeMes };
             let linhaDia;
             if (falta <= 0.005) linhaDia = `<p class="text-sm">Meta do mês batida! 🎉</p>`;
             else if (restantes > 0) linhaDia = `<p class="text-sm">Para bater a meta do mês: <b>${fmtMoney(falta / restantes)} por dia</b>, de segunda a sábado (${restantes} dia${restantes > 1 ? 's' : ''} de trabalho até o fim do mês, contando ${util(hoje) ? 'hoje' : 'amanhã'}). Domingo é folga.</p>`;
             else linhaDia = `<p class="text-sm">O mês terminou com ${fmtMoney(feito)}.</p>`;
-            return `<div class="p-4 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 space-y-2">
+            return `<div role="button" tabindex="0" onclick="abrirMetaDetalhe('app')" class="p-4 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 space-y-2 cursor-pointer active:scale-[0.99] transition">
                 <div class="flex items-center justify-between gap-2"><h4 class="font-bold text-sm"><i class="fa-solid fa-mobile-screen mr-1 text-blue-500"></i> Meta do aplicativo</h4><span class="text-xs text-gray-500">${nomeMes} · ${uteisMes} dias de trabalho</span></div>
                 <div class="flex items-end justify-between gap-2"><p class="text-2xl font-extrabold">${Math.floor(pct)}%</p><p class="text-sm text-gray-500">${fmtMoney(feito)} de ${fmtMoney(metaMes)}</p></div>
                 ${metaBarra(pct, pct >= 100 ? '#16a34a' : '#2563eb')}
                 <p class="text-xs text-gray-500">Meta: ${fmtMoney(META_APP_SEMANA)} por semana de 6 dias = ${fmtMoney(porDia)} por dia × ${uteisMes} dias de segunda a sábado. Até hoje (${uteisAteHoje} dia${uteisAteHoje !== 1 ? 's' : ''} de trabalho) o ideal era ${fmtMoney(deveria)}.</p>
                 ${metaSituacao(dif >= -0.005, dif > 0.005 ? `Em dia, ${fmtMoney(dif)} à frente` : 'Em dia', `Faltam ${fmtMoney(-dif)} para ficar em dia hoje`)}
                 ${linhaDia}
+                <p class="text-xs font-semibold text-blue-600 dark:text-blue-400 pt-1">Ver projeção do faturamento até o fim do mês <i class="fa-solid fa-chevron-right ml-1"></i></p>
             </div>`;
         }
         function metaAluguel() {
@@ -6286,7 +6289,8 @@
             const totFeito = linhas.reduce((t, l) => t + l.feitos, 0), totMeta = carros.length * diasMes, pct = totFeito / totMeta * 100;
             const totProj = linhas.reduce((t, l) => t + l.proj, 0), emDia = linhas.every(l => l.livres <= 0);
             const nomeMes = new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long' });
-            return `<div class="p-4 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 space-y-2">
+            metaDados.alu = { hoje, ini, fimMes, diasMes, passados, linhas, nomeMes };
+            return `<div role="button" tabindex="0" onclick="abrirMetaDetalhe('alu')" class="p-4 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 space-y-2 cursor-pointer active:scale-[0.99] transition">
                 <div class="flex items-center justify-between gap-2"><h4 class="font-bold text-sm"><i class="fa-solid fa-key mr-1 text-emerald-500"></i> Meta dos aluguéis</h4><span class="text-xs text-gray-500">${nomeMes} · ${carros.length} carro${carros.length > 1 ? 's' : ''} · ${diasMes} dias</span></div>
                 <div class="flex items-end justify-between gap-2"><p class="text-2xl font-extrabold">${Math.floor(pct)}%</p><p class="text-sm text-gray-500">${totFeito} de ${totMeta} diárias</p></div>
                 ${metaBarra(pct, pct >= 100 ? '#16a34a' : '#10b981')}
@@ -6296,8 +6300,106 @@
                     <span class="truncate">${esc(l.v.model || '')} · ${esc(l.v.plate || '')}</span>
                     <span class="shrink-0 font-semibold ${l.livres > 0 ? 'text-amber-600' : 'text-emerald-600'}">${l.feitos}/${passados} dias${l.alugado ? '' : ' · parado'}</span>
                 </div>`).join('')}</div>
+                <p class="text-xs font-semibold text-blue-600 dark:text-blue-400 pt-1">Ver projeção do faturamento até o fim do mês <i class="fa-solid fa-chevron-right ml-1"></i></p>
             </div>`;
         }
+        // Detalhe da projeção do faturamento até o fim do mês (toque nos cartões de meta; pedido da Dara, 02/12/2026)
+        function metaProjApp() {
+            const a = metaDados.app; if (!a) return null;
+            const temHoje = (state.appEarnings || []).some(e => String(e.earning_date || '').slice(0, 10) === a.hoje);
+            const dHoje = new Date(a.hoje + 'T12:00:00').getDay() !== 0;
+            const diasBase = Math.max(0, a.uteisAteHoje - (dHoje && !temHoje ? 1 : 0)); // dias de trabalho já fechados
+            const media = diasBase ? a.feito / diasBase : 0;
+            const ritmo = a.feito + media * (a.uteisMes - diasBase);
+            return { ...a, diasBase, media, ritmo };
+        }
+        function metaProjAlu() {
+            const r = metaDados.alu; if (!r) return null;
+            const linhas = r.linhas.map(l => {
+                const sem = Number(l.v.rent_amount || 0), diaria = sem / 7;
+                const hist = (state.pixHistory || []).filter(h => h.vehicle_id === l.v.id && h.due_at && isoSP(h.due_at) >= r.ini && isoSP(h.due_at) <= r.fimMes);
+                const cobrado = hist.reduce((t, h) => t + Number(h.amount || 0), 0), pago = hist.filter(h => h.paid_at).reduce((t, h) => t + Number(h.amount || 0), 0);
+                return { ...l, sem, diaria, previsto: diaria * l.proj, cheio: diaria * r.diasMes, cobrado, pago };
+            });
+            const soma = k => linhas.reduce((t, l) => t + l[k], 0);
+            return { ...r, linhas, previsto: soma('previsto'), cheio: soma('cheio'), cobrado: soma('cobrado'), pago: soma('pago') };
+        }
+        function metaLinha(rotulo, valor, forte) {
+            return `<div class="flex items-center justify-between gap-3 py-1.5 text-sm border-b border-gray-100 dark:border-gray-700 last:border-0"><span class="text-gray-600 dark:text-gray-300">${rotulo}</span><span class="${forte ? 'font-extrabold' : 'font-semibold'} text-right">${valor}</span></div>`;
+        }
+        function abrirMetaDetalhe(tipo) {
+            const A = metaProjApp(), R = metaProjAlu();
+            const fmtD = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+            let corpo = '', titulo = '';
+            if (tipo === 'app' && A) {
+                titulo = `Projeção do aplicativo · ${A.nomeMes}`;
+                const semanas = [];
+                for (let d = 1; d <= A.diasMes; d++) {
+                    const iso = A.hoje.slice(0, 8) + String(d).padStart(2, '0'), dw = new Date(iso + 'T12:00:00').getDay();
+                    if (!semanas.length || dw === 1) semanas.push({ de: iso, ate: iso, uteis: 0 });
+                    const s = semanas[semanas.length - 1]; s.ate = iso; if (dw !== 0) s.uteis++;
+                }
+                semanas.forEach(s => { s.meta = s.uteis * A.porDia; s.feito = (state.appEarnings || []).filter(e => { const x = String(e.earning_date || '').slice(0, 10); return x >= s.de && x <= s.ate; }).reduce((t, e) => t + Number(e.amount || 0), 0); });
+                corpo = `
+                    <div class="grid grid-cols-2 gap-2">
+                        <div class="p-3 rounded-xl bg-gray-50 dark:bg-gray-900/40"><p class="text-xs text-gray-500">No ritmo atual</p><p class="text-lg font-extrabold">${fmtMoney(A.ritmo)}</p><p class="text-xs text-gray-500">${A.metaMes ? Math.floor(A.ritmo / A.metaMes * 100) : 0}% da meta</p></div>
+                        <div class="p-3 rounded-xl bg-gray-50 dark:bg-gray-900/40"><p class="text-xs text-gray-500">Batendo a meta</p><p class="text-lg font-extrabold">${fmtMoney(A.metaMes)}</p><p class="text-xs text-gray-500">${A.uteisMes} dias × ${fmtMoney(A.porDia)}</p></div>
+                    </div>
+                    <div>
+                        ${metaLinha('Já feito no mês', fmtMoney(A.feito))}
+                        ${metaLinha(`Média por dia trabalhado (${A.diasBase} dia${A.diasBase !== 1 ? 's' : ''})`, A.diasBase ? fmtMoney(A.media) : '—')}
+                        ${metaLinha('Dias de trabalho que faltam (contando hoje)', String(A.restantes))}
+                        ${metaLinha('Falta para a meta', fmtMoney(A.falta))}
+                        ${metaLinha('Precisa por dia (seg a sáb)', A.restantes ? fmtMoney(A.falta / A.restantes) : '—', true)}
+                    </div>
+                    <div>
+                        <p class="text-xs font-semibold uppercase text-gray-500 mb-1">Semana a semana</p>
+                        ${semanas.map(s => {
+                            const atual = A.hoje >= s.de && A.hoje <= s.ate, futura = s.de > A.hoje, ok = s.feito >= s.meta - 0.005;
+                            const sit = futura ? '<span class="text-gray-400">a fazer</span>' : ok ? '<span class="text-emerald-600">batida</span>' : atual ? `<span class="text-blue-600">${Math.floor(s.meta ? s.feito / s.meta * 100 : 0)}%</span>` : '<span class="text-amber-600">abaixo</span>';
+                            return `<div class="py-2 text-sm border-b border-gray-100 dark:border-gray-700 last:border-0 ${atual ? 'font-semibold' : ''}">
+                                <div class="flex items-center justify-between gap-2"><span>${fmtD(s.de)} a ${fmtD(s.ate)} · ${s.uteis} dia${s.uteis !== 1 ? 's' : ''}</span>${sit}</div>
+                                <div class="flex items-center justify-between gap-2 text-xs text-gray-500"><span>Meta ${fmtMoney(s.meta)}</span><span>Feito ${fmtMoney(s.feito)}</span></div>
+                            </div>`;
+                        }).join('')}
+                    </div>`;
+            } else if (tipo === 'alu' && R) {
+                titulo = `Projeção dos aluguéis · ${R.nomeMes}`;
+                corpo = `
+                    <div class="grid grid-cols-2 gap-2">
+                        <div class="p-3 rounded-xl bg-gray-50 dark:bg-gray-900/40"><p class="text-xs text-gray-500">Previsto no mês</p><p class="text-lg font-extrabold">${fmtMoney(R.previsto)}</p><p class="text-xs text-gray-500">se os alugados continuarem</p></div>
+                        <div class="p-3 rounded-xl bg-gray-50 dark:bg-gray-900/40"><p class="text-xs text-gray-500">Com todos alugados</p><p class="text-lg font-extrabold">${fmtMoney(R.cheio)}</p><p class="text-xs text-gray-500">${R.diasMes} dias por carro</p></div>
+                    </div>
+                    <div>
+                        ${metaLinha('Cobranças com vencimento no mês', fmtMoney(R.cobrado))}
+                        ${metaLinha('Já pago dessas cobranças', fmtMoney(R.pago))}
+                        ${R.cheio - R.previsto > 0.005 ? metaLinha('Perdido com carro parado', fmtMoney(R.cheio - R.previsto)) : ''}
+                    </div>
+                    <div>
+                        <p class="text-xs font-semibold uppercase text-gray-500 mb-1">Por carro</p>
+                        ${R.linhas.map(l => `<div class="py-2 text-sm border-b border-gray-100 dark:border-gray-700 last:border-0">
+                            <div class="flex items-center justify-between gap-2"><span class="truncate font-semibold">${esc(l.v.model || '')} · ${esc(l.v.plate || '')}</span><span class="shrink-0 font-bold">${fmtMoney(l.previsto)}</span></div>
+                            <div class="text-xs text-gray-500">${l.sem ? `${fmtMoney(l.sem)}/semana (${fmtMoney(l.diaria)}/dia) × ${l.proj} dia${l.proj !== 1 ? 's' : ''}` : 'Sem valor de aluguel cadastrado no carro'}${l.alugado ? '' : ' · parado'} · cobrado ${fmtMoney(l.cobrado)} · pago ${fmtMoney(l.pago)}</div>
+                        </div>`).join('')}
+                    </div>`;
+            } else return;
+            const totRitmo = (A ? A.ritmo : 0) + (R ? R.previsto : 0), totMeta = (A ? A.metaMes : 0) + (R ? R.cheio : 0);
+            corpo += `<div class="p-3 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20">
+                <p class="text-xs font-semibold uppercase text-blue-700 dark:text-blue-300 mb-1">Faturamento total do mês (aplicativo + aluguéis)</p>
+                ${metaLinha('No ritmo atual', fmtMoney(totRitmo), true)}
+                ${metaLinha('Batendo as duas metas', fmtMoney(totMeta))}
+            </div>
+            <p class="text-xs text-gray-500">Projeção é uma estimativa: aplicativo pela média dos dias já trabalhados; aluguéis pelo valor da semana de cada carro dividido por 7.</p>`;
+            let el = document.getElementById('metaDetalhe');
+            if (!el) { el = document.createElement('div'); el.id = 'metaDetalhe'; document.body.appendChild(el); }
+            el.className = 'fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4'; el.style.zIndex = '2147483000';
+            el.onclick = e => { if (e.target === el) fecharMetaDetalhe(); };
+            el.innerHTML = `<div class="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto bg-white dark:bg-gray-800 rounded-t-2xl sm:rounded-2xl p-5 space-y-4" style="padding-bottom:calc(20px + env(safe-area-inset-bottom))">
+                <div class="flex items-center justify-between gap-2"><h3 class="font-bold">${titulo}</h3><button type="button" onclick="fecharMetaDetalhe()" class="w-11 h-11 rounded-full bg-gray-100 dark:bg-gray-700" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></div>
+                ${corpo}
+            </div>`;
+        }
+        function fecharMetaDetalhe() { const el = document.getElementById('metaDetalhe'); if (el) el.remove(); }
         function renderMetas() {
             const box = document.getElementById('finMetas'); if (!box) return;
             try { box.innerHTML = `<h3 class="font-bold"><i class="fa-solid fa-bullseye mr-1 text-blue-500"></i> Metas</h3>` + metaApp() + metaAluguel(); }
