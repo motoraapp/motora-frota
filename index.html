@@ -6272,6 +6272,12 @@
                     let d = p.ini < ini ? ini : p.ini; const ate = p.fim > hoje ? hoje : p.fim;
                     for (let n = 0; d <= ate && n < 62; n++, d = dataMais(d, 1)) dias.add(d);
                 });
+                // contrato de locação também conta (troca de locatário no meio da semana: o dia não fica "parado")
+                (state.contracts || []).filter(c => c.vehicle_id === v.id && c.start_date && !['cancelado', 'rascunho'].includes(c.status)).forEach(c => {
+                    const fimC = c.end_date ? String(c.end_date).slice(0, 10) : c.terminated_at ? isoSP(c.terminated_at) : hoje;
+                    let d = String(c.start_date).slice(0, 10); if (d < ini) d = ini; const ate = fimC > hoje ? hoje : fimC;
+                    for (let n = 0; d <= ate && n < 62; n++, d = dataMais(d, 1)) dias.add(d);
+                });
                 const alugado = (state.drivers || []).some(d => d.vehicle_id === v.id && !(d.pix_extra && d.pix_extra.contrato_encerrado));
                 const feitos = dias.size, livres = passados - feitos;
                 const proj = feitos + (alugado ? diasMes - passados : 0);
