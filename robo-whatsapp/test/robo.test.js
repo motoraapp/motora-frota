@@ -8,6 +8,8 @@ import { chaveFone, lerComando, escolher, extensao, saudacao, foneBonito, escolh
 import { tentarGemini } from '../../supabase/functions/motora-push/gemini.ts';
 import { textoDe, contatoOculto, ehDoRobo, criarRobo, empacotar, abrirPacote, numeroBR, mascarar, soBrasil, organizarPix } from '../nucleo.js';
 
+// motoristas cadastrados e dono nos testes; Dara (5562900000000) e 5562966667777 NÃO estão aqui
+const PERMITIDOS = ['5562911112222', '5562999999999', '5562999998888', '5562988888888', '5562977777777', '5562955556666', '5562933334444', '5562922223333', '5562944445555', '556233334444', '5562992661879'];
 const CREDS = '{"account":{},"me":{"id":"x"}}';
 
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
@@ -43,6 +45,7 @@ function montar({ sessao = null, rotas = {} } = {}) {
     const b = JSON.parse(o.body); chamadas.push(b);
     if (rotas[b.acao]) return rotas[b.acao](resp, b);
     if (b.acao === 'pendentes') return resp(200, st.pendentes);
+    if (b.acao === 'permitidos') return resp(200, { chaves: PERMITIDOS.map(chaveFone) });
     if (b.acao === 'parear_ver') return resp(200, st.parear);
     if (b.acao === 'sessao_enviar') return resp(200, { url: 'https://guardar/123456789012?token=x' });
     if (b.acao === 'sessao_baixar') return st.sessao ? resp(200, { url: 'https://baixar/1' }) : resp(404, { error: 'não' });
@@ -478,61 +481,16 @@ const rotasMotorista = {
 };
 async function ligado(rotas) { const t = montar({ rotas }); await t.robo.abrir(); t.abre(); await t.flush(); return t; }
 
-test('foto de motorista: baixa, guarda, registra e confirma', async () => {
-  const t = await ligado(rotasMotorista);
-  await receber(t, foto());
-  assert.equal(t.estado.baixou, 1); assert.equal(t.puts.length, 1);
-  assert.deepEqual(acoes(t, 'comprovante_url')[0].telefone, '5562911112222');
-  assert.equal(acoes(t, 'comprovante_salvar')[0].path, 'd/receipts/wa-ABC1.jpg');
-  assert.deepEqual(t.sockets[0].enviadas, [[FONE, 'Recebemos']]);
-});
 test('quem não é motorista: nada é baixado e ninguém responde', async () => {
   const t = await ligado({ comprovante_url: (r) => r(200, { url: null, resposta: null }) });
   await receber(t, foto());
   assert.equal(t.estado.baixou, undefined); assert.equal(t.sockets[0].enviadas.length, 0);
   assert.equal(acoes(t, 'comprovante_salvar').length, 0);
 });
-test('mesma mensagem entregue duas vezes conta uma vez', async () => {
-  const t = await ligado(rotasMotorista);
-  await receber(t, foto(), foto());
-  assert.equal(acoes(t, 'comprovante_url').length, 1);
-});
 test('ignora grupo, status, mensagem própria e mensagem antiga', async () => {
   const t = await ligado(rotasMotorista);
   await receber(t, foto('A', '123@g.us'), foto('B', 'status@broadcast'), foto('C', FONE, { key: { fromMe: true } }), foto('D', FONE, { ts: agoraSeg() - 4 * 86400 }));
   assert.equal(acoes(t, 'comprovante_url').length, 0);
-});
-test('PDF dentro de documento com legenda e mensagem temporária é aberto', async () => {
-  const t = await ligado(rotasMotorista);
-  await receber(t, foto('P', FONE, { message: { ephemeralMessage: { message: { documentWithCaptionMessage: { message: { documentMessage: { mimetype: 'application/pdf', fileName: 'c.pdf' } } } } } } }));
-  assert.equal(acoes(t, 'comprovante_url')[0].mimetype, 'application/pdf');
-  assert.equal(acoes(t, 'comprovante_salvar')[0].file_name, 'c.pdf');
-});
-test('arquivo grande é recusado sem baixar', async () => {
-  const t = await ligado(rotasMotorista);
-  await receber(t, foto('G', FONE, { message: { imageMessage: { mimetype: 'image/jpeg', fileLength: 11 * 1024 * 1024 } } }));
-  assert.equal(t.estado.baixou, undefined); assert.match(t.sockets[0].enviadas[0][1], /muito grande/);
-});
-test('falha ao guardar: avisa o motorista e não registra', async () => {
-  const t = await ligado({ ...rotasMotorista, put: 500 });
-  await receber(t, foto());
-  assert.equal(acoes(t, 'comprovante_salvar').length, 0);
-  assert.match(t.sockets[0].enviadas[0][1], /Não consegui/);
-  assert.ok(!t.logs.join(' ').includes('5562911112222'));
-});
-test('número escondido: usa o alternativo; sem nenhum, avisa o dono uma vez e nada entra', async () => {
-  const t = await ligado(rotasMotorista);
-  await receber(t, foto('L1', '999@lid', { key: { remoteJidAlt: FONE } }));
-  assert.equal(acoes(t, 'comprovante_url')[0].telefone, '5562911112222');
-  await receber(t, foto('L2', '888@lid'), foto('L3', '888@lid'));
-  assert.equal(acoes(t, 'comprovante_sem_numero').length, 1);
-  assert.equal(acoes(t, 'comprovante_url').length, 1);
-});
-test('texto vai para a função e a resposta volta na mesma conversa', async () => {
-  const t = await ligado({ mensagem: (r) => r(200, { resposta: 'ok feito' }) });
-  await receber(t, texto('CONFIRMAR 1234'));
-  assert.equal(acoes(t, 'mensagem')[0].texto, 'CONFIRMAR 1234');
-  assert.deepEqual(t.sockets[0].enviadas, [[FONE, 'ok feito']]);
 });
 test('aviso com imagem sai como imagem', async () => {
   const t = await ligado();
@@ -663,58 +621,8 @@ test('atendimento: reconhece as mensagens do próprio robô', () => {
   assert.equal(ehDoRobo('3EB0FFFF'), false);
 });
 
-test('atendimento: saúda, chama a Dara e separa pessoa de robô', async () => {
-  const t = await ligado({
-    atendimento: (r, b) => r(200, { tratado: true, lead_id: 'L1', guardar: true, resposta: 'Bom dia, Fulano!' }),
-    atendimento_fila: (r) => r(200, { chamadas: [{ id: 'L1', telefone: '5562900000000', textos: ['Dara, aqui', 'perguntou'] }] }),
-    atendimento_ok: (r) => r(200, { ok: true }),
-    locadora_respondeu: (r) => r(200, { tratado: true, envios: [] }),
-  });
-  await receber(t, texto('quero alugar'));
-  assert.deepEqual(t.sockets[0].enviadas.at(-1), [FONE, 'Bom dia, Fulano!']);
-  assert.equal(acoes(t, 'comprovante_url').length, 0);
-  const p = t.robo.cicloAtendimento(); await t.avancar(30000); await p;
-  assert.deepEqual(t.sockets[0].enviadas.slice(-2).map((e) => e[1]), ['Dara, aqui', 'perguntou']);
-  assert.equal(acoes(t, 'atendimento_ok').length, 1);
-  const eu = (id) => ({ key: { id, remoteJid: FONE, fromMe: true }, messageTimestamp: agoraSeg(), message: { conversation: 'oi' } });
-  await receber(t, eu('3EB04D4F5241AA'));
-  assert.equal(acoes(t, 'locadora_respondeu').length, 0);
-  await receber(t, eu('HUMANO1'));
-  assert.equal(acoes(t, 'locadora_respondeu').length, 1);
-});
 
-test('proteção: "digitando..." antes de enviar e freio quando o WhatsApp encerra a conta', async () => {
-  const t = await ligado({ atendimento: (r) => r(200, { tratado: true, resposta: 'Olá' }) });
-  const s = t.sockets[0], presencas = [];
-  s.sendPresenceUpdate = async (p) => { presencas.push([p, s.enviadas.length]); };
-  await receber(t, texto('quero alugar'));
-  assert.deepEqual(presencas, [['composing', 0], ['paused', 1]]);
-  t.estado.creds.me = { id: 'x' }; t.estado.creds.account = {};
-  t.cai(401); await t.flush();
-  assert.equal(acoes(t, 'freio').length, 1);
-});
 
-test('atendimento: conversa que já existia não recebe saudação', async () => {
-  const pedidos = [];
-  const t = await ligado({
-    atendimento: (r, b) => { pedidos.push(b); return b.conversa_antiga === undefined ? r(200, { tratado: true, checar_historico: true }) : r(200, b.conversa_antiga ? { tratado: true } : { tratado: true, lead_id: 'L1', guardar: true, resposta: 'Bom dia!' }); },
-  });
-  const s = t.sockets[0];
-  s.fetchMessageHistory = async (n, key) => { setImmediate(() => s.ev.emit('messaging-history.set', { peerDataRequestSessionId: 'P1', messages: [{ key: { id: 'VELHA', remoteJid: key.remoteJid } }] })); return 'P1'; };
-  await receber(t, texto('oi, tudo bem?'));
-  assert.equal(pedidos[0].pode_checar, true); assert.equal(pedidos[1].conversa_antiga, true);
-  assert.equal(s.enviadas.length, 0);
-  // conversa nova (sem mensagens antigas): saúda como antes
-  pedidos.length = 0;
-  s.fetchMessageHistory = async () => { setImmediate(() => s.ev.emit('messaging-history.set', { peerDataRequestSessionId: 'P2', messages: [] })); return 'P2'; };
-  await receber(t, texto('quero alugar', 'T2'));
-  assert.equal(pedidos[1].conversa_antiga, false); assert.deepEqual(s.enviadas.at(-1), [FONE, 'Bom dia!']);
-  // o WhatsApp não respondeu: segue o atendimento normal
-  pedidos.length = 0;
-  s.fetchMessageHistory = async () => 'P3';
-  { const p = t.robo.aoReceber({ type: 'notify', messages: [texto('alô', 'T3')] }); await t.avancar(40000); await p; }
-  assert.equal(pedidos[1].conversa_antiga, false);
-});
 
 test('atendimento: aviso à Dara sobre motorista traz nome, mensagem e como encerrar', () => {
   const t = textoDaraMotorista('Soyer Marshall', '5562999998888', ['O carro quebrou'], 10);
@@ -744,14 +652,10 @@ test('atendimento: conta empresarial e número escondido', async () => {
   assert.equal(foneBonito('oculto 789012'), '(contato oculto 789012)');
   const a = { id: '1', chave: 'oculto789012', nome: 'A', telefone: 'oculto 789012' }, b = { id: '2', chave: 'x', nome: 'B', telefone: '5562911112222' };
   assert.equal(escolherConversa([a, b], '*A (contato oculto 789012):* oi').conversa.id, '1');
-  const t = await ligado({ atendimento: (r, c) => r(200, { tratado: true, resposta: 'oi ' + c.telefone }) });
-  const lid = '123456789012@lid';
-  t.sockets[0].signalRepository = { lidMapping: { getPNForLID: async () => null } };
-  await receber(t, { key: { id: 'E1', remoteJid: lid, fromMe: false }, messageTimestamp: agoraSeg(), pushName: 'Loja', message: { templateMessage: { hydratedTemplate: { hydratedContentText: 'Quero alugar' } } } });
-  assert.deepEqual(t.sockets[0].enviadas.at(-1), [lid, 'oi oculto 789012']);
+  // número escondido pelo WhatsApp: desde 04/12/2026 é ignorado (teste "número escondido pelo WhatsApp: texto ignorado")
 });
 
-test('atendimento: Dara decide antes de abrir a conversa', async () => {
+test('atendimento: textos da Dara e nada sai para ela pelo robô', async () => {
   assert.equal(lerDecisao('Sim, pode'), 'sim');
   assert.equal(lerDecisao('não'), 'nao');
   assert.equal(lerDecisao('nao posso'), 'nao');
@@ -766,7 +670,7 @@ test('atendimento: Dara decide antes de abrir a conversa', async () => {
   const audio = { key: { id: 'A1', remoteJid: FONE, fromMe: false }, messageTimestamp: agoraSeg(), message: { audioMessage: {} } };
   await receber(t, audio);
   const p = t.robo.cicloAtendimento(); await t.avancar(30000); await p;
-  assert.deepEqual(t.sockets[0].enviadas.map((e) => e[1]), ['Resumo']); // o áudio ainda não foi
+  assert.deepEqual(t.sockets[0].enviadas, []); // a Dara não recebe mais pelo robô (pedido do dono, 04/12/2026)
 });
 
 test('atendimento: aviso escrito pela IA precisa ter os dados', () => {
@@ -790,4 +694,77 @@ test('atendimento: valores de quem quer alugar', () => {
   assert.equal(valoresConferem('Parcela de 125 reais.', [o]), false);
   assert.equal(valoresConferem('Temos um HB20S prata 2023 disponível!', []), true);
   assert.match(promptCliente([], ['oi']), /Nenhum carro disponível/);
+});
+
+// ---------- pedido do dono (04/12/2026): o robô só manda mensagem para motorista cadastrado e para o dono ----------
+const ESTRANHO = '5562966667777@s.whatsapp.net', DARA = '5562900000000';
+test('só motorista e dono: mensagem da fila para número de fora não sai', async () => {
+  const t = await ligado();
+  t.st.pendentes = { ativo: true, mensagens: [{ id: 'x', nome: 'Fulano', telefones: ['62966667777'], texto: 'oi', copias: [DARA] }] };
+  const p = t.robo.ciclo(); await t.avancar(400000); await p;
+  assert.equal(t.sockets[0].enviadas.length, 0);
+  assert.equal(acoes(t, 'falhou')[0].id, 'x');
+});
+test('só motorista e dono: cópia para número de fora da ficha não sai', async () => {
+  const t = await ligado();
+  t.st.pendentes = { ativo: true, mensagens: [{ id: 'y', nome: 'Ygor', telefones: ['62911112222'], texto: 'oi', copias: [DARA] }] };
+  const p = t.robo.ciclo(); await t.avancar(400000); await p;
+  assert.deepEqual(t.sockets[0].enviadas.map((e) => e[0]), ['5562911112222@s.whatsapp.net']);
+});
+test('número que não é motorista nem dono: ignorado, sem consulta e sem resposta', async () => {
+  const t = await ligado({ atendimento: (r) => r(200, { tratado: true, resposta: 'Bom dia!' }), mensagem: (r) => r(200, { resposta: 'oi' }), comprovante_url: (r) => r(200, { url: null, resposta: 'não' }) });
+  await receber(t, texto('quero alugar', 'U1', ESTRANHO), foto('U2', ESTRANHO));
+  assert.equal(acoes(t, 'atendimento').length + acoes(t, 'mensagem').length + acoes(t, 'comprovante_url').length, 0);
+  assert.equal(t.sockets[0].enviadas.length, 0);
+});
+test('número escondido pelo WhatsApp: texto ignorado (não dá para saber se é motorista)', async () => {
+  const t = await ligado({ atendimento: (r) => r(200, { tratado: true, resposta: 'oi' }) });
+  t.sockets[0].signalRepository = { lidMapping: { getPNForLID: async () => null } };
+  await receber(t, texto('Quero alugar', 'E9', '123456789012@lid'));
+  assert.equal(acoes(t, 'atendimento').length, 0); assert.equal(t.sockets[0].enviadas.length, 0);
+});
+test('nada sai para a Dara nem para cliente, mesmo se a função pedir', async () => {
+  const t = await ligado({
+    atendimento: (r) => r(200, { tratado: true, lead_id: 'L1', guardar: true, envios: [{ telefone: DARA, texto: 'Dara, veja' }, { jid: ESTRANHO, telefone: '5562966667777', texto: 'Olá cliente' }] }),
+    atendimento_fila: (r) => r(200, { chamadas: [{ id: 'L1', telefone: DARA, textos: ['Dara, aqui'] }] }),
+    atendimento_ok: (r) => r(200, { ok: true }),
+  });
+  await receber(t, texto('o carro quebrou'));
+  const p = t.robo.cicloAtendimento(); await t.avancar(30000); await p;
+  const destinos = t.sockets[0].enviadas.map((e) => e[0]);
+  assert.ok(!destinos.some((d) => d.startsWith(DARA) || d === ESTRANHO), destinos.join(','));
+});
+test('sem a lista de motoristas o robô não envia nada', async () => {
+  const t = await ligado({ permitidos: (r) => r(500, {}) });
+  t.st.pendentes = { ativo: true, mensagens: [msg(1)] };
+  const p = t.robo.ciclo(); await t.avancar(400000); await p;
+  assert.equal(t.sockets[0].enviadas.length, 0);
+});
+
+// ---------- pedido do dono (04/12/2026): o robô não responde ninguém e não lê nada que chega; só envia os avisos ----------
+test('não lê nem responde nada que chega', async () => {
+  const t = await ligado({ ...rotasMotorista, atendimento: (r) => r(200, { tratado: true, resposta: 'oi' }), mensagem: (r) => r(200, { resposta: 'ok' }) });
+  await receber(t, texto('oi'), foto('F1'), texto('CONFIRMAR', 'T2', '5562992661879@s.whatsapp.net'), foto('F2', '888@lid'),
+    { key: { id: 'EU1', remoteJid: FONE, fromMe: true }, messageTimestamp: agoraSeg(), message: { conversation: 'resposta da locadora' } });
+  const lidas = t.chamadas.filter((c) => ['atendimento', 'mensagem', 'comprovante_url', 'comprovante_salvar', 'comprovante_sem_numero', 'locadora_respondeu', 'audio_dono'].includes(c.acao));
+  assert.equal(lidas.length, 0);
+  assert.equal(t.sockets[0].enviadas.length, 0);
+  assert.equal(t.estado.baixou, undefined);
+});
+test('ciclo de atendimento só dá sinal de vida: nada é enviado, nem a motorista', async () => {
+  const t = await ligado({ atendimento_fila: (r) => r(200, { chamadas: [{ id: 'L1', telefone: '5562911112222', textos: ['oi'] }] }) });
+  const p = t.robo.cicloAtendimento(); await t.avancar(30000); await p;
+  assert.equal(acoes(t, 'atendimento_fila').length, 1);
+  assert.equal(t.sockets[0].enviadas.length, 0);
+});
+test('proteção: "digitando..." antes de enviar e freio quando o WhatsApp encerra a conta', async () => {
+  const t = await ligado();
+  const s = t.sockets[0], presencas = [];
+  s.sendPresenceUpdate = async (pr) => { presencas.push([pr, s.enviadas.length]); };
+  t.st.pendentes = { ativo: true, mensagens: [msg(1)] };
+  const p = t.robo.ciclo(); await t.avancar(200000); await p;
+  assert.deepEqual(presencas, [['composing', 0], ['paused', 1]]);
+  t.estado.creds.me = { id: 'x' }; t.estado.creds.account = {};
+  t.cai(401); await t.flush();
+  assert.equal(acoes(t, 'freio').length, 1);
 });

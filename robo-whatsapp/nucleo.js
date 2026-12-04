@@ -31,6 +31,13 @@ export function numeroBR(tel) {
   if (n.length === 10 || n.length === 11) n = '55' + n;
   return n.length >= 12 ? n : null;
 }
+// DDD + últimos 8 dígitos (igual ao chaveFone da função motora-robo): o 9º dígito e o 55 não atrapalham
+export function chaveTel(t) {
+  let n = String(t ?? '').replace(/\D/g, '').replace(/^0+/, '');
+  if (n.length >= 12 && n.startsWith('55')) n = n.slice(2);
+  if (n.length !== 10 && n.length !== 11) return null;
+  return n.slice(0, 2) + n.slice(-8);
+}
 
 export function empacotar(pasta) {
   const arquivos = {};
@@ -398,9 +405,31 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     } finally { verificando = false; }
   }
 
+  // ---------- quem pode receber (pedido do dono, 04/12/2026) ----------
+  // o robô só manda mensagem para motorista cadastrado e para o dono. A lista vem da função motora-robo
+  // (ação "permitidos") e vale por 2 min; sem lista, ninguém recebe nada.
+  let permitidos = null, permitidosEm = 0;
+  async function listaPermitidos() {
+    if (permitidos && relogio.agora() - permitidosEm < 2 * MIN) return permitidos;
+    try {
+      const r = await motora('permitidos');
+      if (Array.isArray(r.chaves)) { permitidos = new Set(r.chaves.filter(Boolean)); permitidosEm = relogio.agora(); }
+    } catch (e) { log('Não consegui a lista de motoristas cadastrados:', e.message); }
+    return permitidos;
+  }
+  async function pode(telefone) {
+    const k = chaveTel(telefone), l = await listaPermitidos();
+    return !!(k && l && l.has(k));
+  }
+
   // ---------- fila de envio ----------
   // mostra "digitando..." por alguns segundos antes de enviar, como uma pessoa (proteção contra bloqueio)
-  async function mandar(jid, conteudo) {
+  // trava final: endereço com número confere pelo próprio número; endereço escondido (@lid) só pelo telefone que o
+  // WhatsApp mostrou numa mensagem recebida dele (foneDoLid), nunca por um telefone vindo de fora
+  const foneDoLid = new Map();
+  async function mandar(jid, conteudo, telefone) {
+    const alvo = String(jid).endsWith('@s.whatsapp.net') ? numeroDoJid(jid) : (telefone || foneDoLid.get(String(jid)));
+    if (!(await pode(alvo))) { log('Não enviei: o robô só manda mensagem para motorista cadastrado e para o dono.'); return null; }
     const s = sock;
     try { if (s.presenceSubscribe) await s.presenceSubscribe(jid); if (s.sendPresenceUpdate) await s.sendPresenceUpdate('composing', jid); } catch { /* sem "digitando", envia assim mesmo */ }
     const [a, b] = DIGITANDO;
@@ -408,7 +437,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     if (!sock) throw new Error('caiu a conexão antes de enviar');
     const r = await sock.sendMessage(jid, conteudo, { messageId: novoIdRobo() });
     try { if (sock.sendPresenceUpdate) await sock.sendPresenceUpdate('paused', jid); } catch { /* ok */ }
-    return r;
+    return r || true;
   }
   // o arquivo da mensagem pode ser o recibo em PDF ou a imagem do QR code criada pelo Asaas
   function conteudoDe(m) {
@@ -419,15 +448,16 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     return { text: texto };
   }
   async function enviar(m) {
+    if (!(await listaPermitidos())) throw new Error('sem a lista de motoristas cadastrados'); // tenta de novo depois
     for (const tel of m.telefones) {
       const num = numeroBR(tel);
-      if (!num) continue;
+      if (!num || !(await pode(tel))) continue;
       const r = await sock.onWhatsApp(num); // resolve o 9º dígito e confere se o número tem WhatsApp
       if (r === undefined) throw new Error('não consegui consultar o número agora');
       const achado = r.find((x) => x.exists);
       if (!achado) continue;
       // recibo: o PDF vai com o texto na mesma mensagem, para nunca sair duplicado
-      await mandar(achado.jid, conteudoDe(m));
+      if (!(await mandar(achado.jid, conteudoDe(m), tel))) continue;
       m.jidsEnviados = [achado.jid];
       return true;
     }
@@ -440,6 +470,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     for (const tel of [...(m.telefones || []), ...(m.copias || [])]) {
       if (!conectado || !sock) return;
       try {
+        if (!(await pode(tel))) { log(`Outro número da ficha de ${m.nome} não é de motorista cadastrado: não enviei.`); continue; }
         const num = numeroBR(tel);
         const r = num ? await sock.onWhatsApp(num) : null;
         const achado = r && r.find((x) => x.exists);
@@ -449,7 +480,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
         const [a, b] = ESPERA_ENTRE_MENSAGENS;
         await relogio.dormir(a + Math.floor(aleatorio() * (b - a)));
         if (!conectado || !sock) return;
-        await mandar(achado.jid, conteudoDe(m));
+        if (!(await mandar(achado.jid, conteudoDe(m), tel))) continue;
         enviadasNaHora.push(relogio.agora());
         log(`Cópia enviada a outro número da ficha de ${m.nome}.`);
       } catch (e) { log(`Não consegui enviar a outro número da ficha de ${m.nome}:`, e.message); }
@@ -526,7 +557,11 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
   // ---------- mensagens recebidas (comprovante de motorista e resposta do dono) ----------
   const vistas = new Set(), semNumeroAvisado = new Map();
   let filaRecebidas = Promise.resolve();
+  // pedido do dono (04/12/2026): o robô não responde ninguém e não lê nada que chega (nem comprovante, nem CONFIRMAR,
+  // nem pedido do dono); só envia os avisos da fila aos motoristas e ao dono. O resto do atendimento ficou desligado aqui.
+  const LER_RECEBIDAS = false;
   function aoReceber({ messages } = {}) {
+    if (!LER_RECEBIDAS) return filaRecebidas;
     for (const msg of messages || []) {
       filaRecebidas = filaRecebidas.then(() => tratarRecebida(msg)).catch((e) => log('Erro ao tratar mensagem recebida:', e.message));
     }
@@ -581,9 +616,17 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     if (!texto && !midia) return;
     if (midia && !arq) log('Mensagem recebida sem texto, tipos:', tipos.join(', '));
     const telefone = await telefoneDe(key);
-    const contato = telefone || contatoOculto(jid); // sem número não dá para saber se é motorista: segue o atendimento
-    if (!telefone && contato) log('Mensagem de número escondido pelo WhatsApp: atendendo sem o número.');
-    if (contato && !(seg && relogio.agora() - seg * 1000 > JANELA_ATENDIMENTO)) {
+    // pedido do dono (04/12/2026): só motorista cadastrado e o dono são atendidos; os outros são ignorados, sem resposta.
+    // Número escondido pelo WhatsApp não dá para conferir: só o arquivo gera aviso ao dono (pode ser comprovante)
+    if (!telefone) {
+      if (arq) await avisarArquivoSemNumero(jid, msg);
+      else log('Mensagem de número escondido pelo WhatsApp: ignorada.');
+      return;
+    }
+    if (!(await pode(telefone))) { log('Mensagem de quem não é motorista cadastrado nem o dono: ignorada.'); return; }
+    if (jid.endsWith('@lid')) foneDoLid.set(jid, telefone);
+    const contato = telefone;
+    if (contato &&!(seg && relogio.agora() - seg * 1000 > JANELA_ATENDIMENTO)) {
       try {
         const ctx = Object.values(c).find((v) => v && v.contextInfo)?.contextInfo;
         const q = ctx && ctx.quotedMessage ? abrirConteudo(ctx.quotedMessage) : null;
@@ -686,9 +729,11 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
   // passados 3 min sem resposta da locadora, chama a Dara. Roda na mesma fila das recebidas, para nada se cruzar
   async function chamarDara() {
     if (!conectado || !sock) return;
-    const { chamadas } = await motora('atendimento_fila');
+    const { chamadas } = await motora('atendimento_fila'); // também é o sinal de vida do robô (robo_vivo)
+    if (!LER_RECEBIDAS) return; // não responde ninguém (pedido do dono, 04/12/2026)
     for (const l of chamadas || []) {
       try {
+        if (!(await pode(l.telefone))) { log('Chamada ignorada: o robô só manda mensagem para motorista cadastrado e para o dono.'); continue; }
         const para = await destino(l);
         if (!para) throw new Error('número sem WhatsApp');
         filaEnvios[l.id] = filaEnvios[l.id] || 0; // não repete o que já saiu, se a marcação falhar

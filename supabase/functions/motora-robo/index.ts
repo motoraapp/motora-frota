@@ -107,6 +107,17 @@ Deno.serve(async (req) => {
     const { data: s } = await admin.from("app_settings").select("value").eq("key", "whatsapp_robo").maybeSingle();
     const cfg = (s?.value || {}) as { ativo?: boolean; ativado_em?: string; visto_em?: string };
 
+    // pedido do dono (04/12/2026): o robô só manda mensagem para estes números (motoristas cadastrados e o dono).
+    // Vai só a chave (DDD + 8 últimos dígitos), a mesma da conferência do robô (chaveTel em nucleo.js)
+    if (body.acao === "permitidos") {
+      const { data: motoristas } = await admin.from("profiles").select("phone, phone2, pix_extra").eq("role", "driver");
+      const chaves = new Set<string>();
+      for (const p of motoristas ?? []) for (const t of [p.phone, p.phone2, p.pix_extra?.motorista2?.whatsapp]) { const k = chaveFone(t); if (k) chaves.add(k); }
+      const dono = chaveFone(await secret("dono_whatsapp"));
+      if (dono) chaves.add(dono);
+      return json({ chaves: [...chaves] });
+    }
+
     if (body.acao === "pendentes") {
       // sinal de vida: o app mostra "Robô funcionando agora"
       await admin.from("app_settings").upsert({ key: "whatsapp_robo", value: { ...cfg, visto_em: new Date().toISOString() }, updated_at: new Date().toISOString() });
@@ -191,7 +202,12 @@ Deno.serve(async (req) => {
           if (!String(body.texto || "").trim() && body.audio) return json({ tratado: true, pedir_audio: true }); // só o áudio do dono é baixado
           if (!String(body.texto || "").trim() || lerComando(body.texto)) return json({ tratado: false });
           const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/motora-dono`, { method: "POST", headers: { "Content-Type": "application/json", "x-cron-token": (await secret("cron_token")) || "" }, body: JSON.stringify({ texto: body.texto }) }).then((x) => x.json()).catch(() => null);
-          return json({ tratado: true, resposta: r?.resposta ?? "Tive um erro e nada foi feito. Tente de novo.", envios: r?.envios || [] });
+          // pedido do dono (04/12/2026): o robô só manda mensagem para motorista cadastrado e para o dono
+          const envios: { telefone?: string; texto?: string }[] = r?.envios || [];
+          const pode = await Promise.all(envios.map(async (e) => !!(await motoristaDoFone(e.telefone)) || (await ehDono(e.telefone))));
+          const barrados = envios.filter((_, i) => !pode[i]).length;
+          const resposta = (r?.resposta ?? "Tive um erro e nada foi feito. Tente de novo.") + (barrados ? `\n\n⚠️ ${barrados === 1 ? "1 mensagem não foi enviada" : `${barrados} mensagens não foram enviadas`}: o robô só manda mensagem para motorista cadastrado e para você.` : "");
+          return json({ tratado: true, resposta, envios: envios.filter((_, i) => pode[i]) });
         }
         const { data: esperando } = await admin.from("whatsapp_atendimento").select("*").eq("status", "perguntar");
         const alvo = chaveFone(m[1]);
@@ -202,6 +218,8 @@ Deno.serve(async (req) => {
         await admin.from("whatsapp_atendimento").update({ status: "aguardando", saudado_em: agora, ultima_msg_em: agora, escalado_em: null }).eq("id", l.id);
         return json({ tratado: true, resposta: `Ok, vou atender ${rotulo(l)}.`, envios: [{ jid: l.jid, telefone: l.telefone, texto: saudacao(l.nome) }] });
       }
+      // pedido do dono (04/12/2026): fora o dono, só motorista cadastrado é atendido; os outros (inclusive a Dara) são ignorados
+      if (!(await motoristaDoFone(body.telefone))) return json({ tratado: true });
       if (k === chaveFone(await secret("dara_whatsapp"))) {
         const { data: abertas } = await admin.from("whatsapp_atendimento").select("id, chave, nome, telefone, jid").eq("status", "com_dara").gte("ultima_msg_em", new Date(Date.now() - SETE_DIAS).toISOString());
         const { data: perguntas } = await admin.from("whatsapp_atendimento").select("*").eq("status", "pergunta_dara");
@@ -316,33 +334,18 @@ Deno.serve(async (req) => {
     if (body.acao === "atendimento_fila") {
       // só é chamada com o WhatsApp conectado (de 20 em 20 s): a checagem do banco usa isto para saber se está tudo certo
       await admin.from("app_settings").upsert({ key: "robo_vivo", value: { em: new Date().toISOString() }, updated_at: new Date().toISOString() });
-      const dara = await secret("dara_whatsapp");
-      if (!dara) return json({ chamadas: [] });
-      // a Dara não respondeu à pergunta em 10 min: avisa o dono no app e no WhatsApp, uma vez
-      const { data: semResposta } = await admin.from("whatsapp_atendimento").select("*").eq("status", "pergunta_dara").is("dono_avisado_em", null).lte("escalado_em", new Date(Date.now() - 10 * 60000).toISOString());
-      const paraCliente: unknown[] = []; // a Dara não respondeu: agora a IA atende o cliente
-      for (const l of semResposta ?? []) {
-        const fala = (l.ia_respostas || 0) < IA_MAX ? await falaCliente(l.guardadas || [], l.chave) : null;
-        await admin.from("whatsapp_atendimento").update({ dono_avisado_em: new Date().toISOString(), ...(fala ? { guardadas: [...(l.guardadas || []), `(Assistente respondeu: ${fala})`], ia_respostas: (l.ia_respostas || 0) + 1 } : {}) }).eq("id", l.id);
-        if (fala) paraCliente.push({ id: l.id, jid: l.jid, telefone: l.telefone, segurar: true, textos: [fala] });
-        await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/motora-push`, {
-          method: "POST", headers: { "Content-Type": "application/json", "x-cron-token": (await secret("cron_token")) || "" },
-          body: JSON.stringify({ type: "master_alert", title: `Dara ainda não respondeu ${rotulo(l)}`, body: `Passaram 10 minutos e a pessoa continua sem resposta. O que ela escreveu: ${(l.guardadas || []).join(" ").slice(0, 300) || "só arquivo ou áudio"}` }),
-        }).catch(() => {});
+      // pedido do dono (04/12/2026): o robô só manda mensagem para motorista cadastrado e para o dono. Ninguém de fora
+      // é atendido e a Dara não é mais chamada: motorista sem resposta de ninguém vira aviso no WhatsApp do dono.
+      const { data: leads } = await admin.from("whatsapp_atendimento").select("*").in("status", ["saudar", "aguardando", "pergunta_dara", "com_dara"]).order("saudado_em").limit(30);
+      for (const l of leads ?? []) {
+        if (l.motorista && l.status === "aguardando") {
+          if (Date.now() < new Date(l.chamar_em || l.saudado_em).getTime()) continue;
+          const minutos = Math.max(1, Math.round((Date.now() - new Date(l.saudado_em).getTime()) / 60000)), mensagens = (l.guardadas || []).join("\n").slice(0, 1000);
+          await admin.from("whatsapp_dono").insert({ message: `${l.urgencia === "urgente" ? "🚨 *URGENTE* " : ""}*${rotulo(l)}* (motorista) escreveu para a locadora há ${minutos} ${minutos === 1 ? "minuto" : "minutos"} e ninguém respondeu${mensagens ? `:\n${mensagens}` : " (áudio ou figurinha): veja no WhatsApp da locadora."}\n\nResponda você pelo número da locadora.` });
+        }
+        await admin.from("whatsapp_atendimento").update({ status: "encerrado" }).eq("id", l.id);
       }
-      const minDesconhecido = Number((cfg as { atendimento_min?: number }).atendimento_min ?? 3);
-      const { data: leads } = await admin.from("whatsapp_atendimento").select("*").in("status", ["saudar", "aguardando"]).order("saudado_em").limit(30);
-      // proteção contra bloqueio: o robô nunca escreve primeiro (status "saudar" não sai sozinho)
-      const vencidos = (leads ?? []).filter((l) => l.status === "saudar" ? false : l.motorista ? Date.now() >= new Date(l.chamar_em || l.saudado_em).getTime() : Date.now() - new Date(l.saudado_em).getTime() >= minDesconhecido * 60000).slice(0, 5);
-      return json({ chamadas: [...paraCliente, ...await Promise.all(vencidos.map(async (l) => l.status === "saudar" ? { id: l.id, telefone: l.telefone, textos: [saudacao(l.nome)] }
-        : l.motorista ? await (async () => {
-          const minutos = Math.max(1, Math.round((Date.now() - new Date(l.saudado_em).getTime()) / 60000)), mensagens = l.guardadas || [];
-          return { id: l.id, telefone: dara, textos: [await avisoDara(textoDaraMotorista(l.nome, l.telefone, mensagens, minutos, l.urgencia), { motorista: true, nome: l.nome, fone: l.telefone, mensagens, minutos, urgente: l.urgencia === "urgente" })] };
-        })()
-        : await (async () => {
-          const resumo = await resumoDe(l.guardadas || []);
-          return { id: l.id, telefone: dara, segurar: true, textos: [await avisoDara(textoDara(l.telefone, resumo), { motorista: false, fone: l.telefone, resumo })] };
-        })()))] });
+      return json({ chamadas: [] });
     }
     if (body.acao === "atendimento_ok" && body.id) {
       // conversa iniciada pela locadora (status saudar): a saudação saiu, agora começa a contagem
