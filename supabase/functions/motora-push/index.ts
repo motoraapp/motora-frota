@@ -8,6 +8,7 @@ import webpush from "npm:web-push@3.6.7";
 import { PDFDocument, StandardFonts } from "npm:pdf-lib@1.17.1";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { tentarGemini } from "./gemini.ts";
+import { ehRecibo as ehTituloRecibo, preparaMensagem } from "./regras.js";
 
 function serviceKey() {
   const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -224,7 +225,8 @@ async function queueWhatsApp(driverId: string, title: string, body: string, opts
     const { data: d } = await admin.from("profiles").select("id, name, pix_amount, pix_link, pix_code, pix_description, pix_extra").eq("id", driverId).maybeSingle();
     if (!d) return null;
     const emDevolucao = !!d.pix_extra?.devolucao; // vai para aprovação do dono (gatilho do banco), mesmo com a IA desligada
-    if (!emDevolucao && !(await iaAtiva())) return null;
+    const iaLigada = await iaAtiva();
+    if (!preparaMensagem({ title, iaLigada, emDevolucao })) return null; // recibo passa sempre (regras.js)
     const first = String(d.name || "motorista").split(/\s+/)[0];
     const lines: string[] = opts.extra ? [opts.extra] : [];
     const must: string[] = [...(opts.must || [])]; // dados que a mensagem final precisa conter exatamente
@@ -235,14 +237,15 @@ async function queueWhatsApp(driverId: string, title: string, body: string, opts
       if (k) { lines.push(`Chave Pix (${k.type}): ${k.key}`); must.push(k.key); }
       else if (d.pix_code) { lines.push(`Pix copia e cola: ${d.pix_code}`); must.push(d.pix_code); }
     }
-    const ehRecibo = /pagamento confirmado|recibo de pagamento/i.test(title);
+    const ehRecibo = ehTituloRecibo(title);
     if (ehRecibo && !opts.extra) {
       const rec = await reciboDados(driverId);
       if (rec) { lines.push(rec.extra); must.push(...rec.must); }
     }
     const extra = lines.join("\n");
     // Novo Pix: texto fixo e organizado, sem IA, com o código numa linha só dele para copiar
-    let message = opts.vencimento ? textoNovoPix(first, d, opts.vencimento) : await iaEscreve(first, title, body, extra, opts.tom);
+    // recibo com a IA desligada: texto padrão, sem IA (devolução segue como antes, para o dono aprovar)
+    let message = opts.vencimento ? textoNovoPix(first, d, opts.vencimento) : (iaLigada || emDevolucao) ? await iaEscreve(first, title, body, extra, opts.tom) : null;
     // se a IA esquecer ou mudar algum dado importante, usa a mensagem padrão
     const norm = (s: string) => s.replace(/\s/g, ""); // "R$ 650,00" com espaço comum ou especial
     if (!message || must.some((m) => !norm(message!).includes(norm(m)))) message = baseMessage(first, title, body, extra);

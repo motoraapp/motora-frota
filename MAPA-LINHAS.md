@@ -1,6 +1,6 @@
 # Mapa de linhas do código (gerado por ferramentas/mapa.mjs, não edite à mão)
 
-Gerado em 04/12/2026, 08:57:47. Procure aqui com Grep e leia só as linhas indicadas.
+Gerado em 04/12/2026, 09:20:06. Procure aqui com Grep e leia só as linhas indicadas.
 Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 
 ## index.html (14115 linhas)
@@ -1174,51 +1174,51 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 
 6: modelosGemini()
 
-## supabase/functions/motora-push/index.ts (443 linhas)
+## supabase/functions/motora-push/index.ts (446 linhas)
 
-12: serviceKey()
-23: json()
-25: secret()
-31: vapid()
-45: copiaWhatsAppDono()
-55: sendTo()
-75: masterIds()
-80: fmtDue()
-84: fmtDia()
-87: safeUrl()
-89: **ÁREA IA (mensagens de WhatsApp)**
-90: brl()
-92: pixKey()
-99: setting()
-103: iaAtiva()
-105: roboFuncionando()
-111: baseMessage()
-115: textoNovoPix()
-122: regrasDono()
-127: lerMensagem()
-136: iaEscreve()
-153: iaReescreveTodos()
-167: motoristasDoAviso()
-173: reciboDados()
-198: gerarPdfRecibo()
-202: limpa()
-222: queueWhatsApp()
-247: norm()
-270: **fim da Área IA**
-276: textoBoasVindas()
-300: sendToDriver()
-313: type "public_key"
-322: type "sunday"
-330: type "recibo_teste"
-334: type "master_alert"
-338: type "driver_alert"
-350: type "test"
-358: type "aprovar_msg"
-369: type "todos_rascunho"
-377: type "todos_enviar"
-387: type "new_pix"
-399: type "boas_vindas"
-414: type "cobranca"
+13: serviceKey()
+24: json()
+26: secret()
+32: vapid()
+46: copiaWhatsAppDono()
+56: sendTo()
+76: masterIds()
+81: fmtDue()
+85: fmtDia()
+88: safeUrl()
+90: **ÁREA IA (mensagens de WhatsApp)**
+91: brl()
+93: pixKey()
+100: setting()
+104: iaAtiva()
+106: roboFuncionando()
+112: baseMessage()
+116: textoNovoPix()
+123: regrasDono()
+128: lerMensagem()
+137: iaEscreve()
+154: iaReescreveTodos()
+168: motoristasDoAviso()
+174: reciboDados()
+199: gerarPdfRecibo()
+203: limpa()
+223: queueWhatsApp()
+250: norm()
+273: **fim da Área IA**
+279: textoBoasVindas()
+303: sendToDriver()
+316: type "public_key"
+325: type "sunday"
+333: type "recibo_teste"
+337: type "master_alert"
+341: type "driver_alert"
+353: type "test"
+361: type "aprovar_msg"
+372: type "todos_rascunho"
+380: type "todos_enviar"
+390: type "new_pix"
+402: type "boas_vindas"
+417: type "cobranca"
 
 ## supabase/functions/motora-qr-asaas/index.ts (28 linhas)
 
