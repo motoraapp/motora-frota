@@ -6,7 +6,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { chaveFone, lerComando, escolher, extensao, saudacao, foneBonito, escolherConversa, ofertaVeiculo, valoresConferem, promptCliente, chaveContato, textoDara, avisoDaraValido, promptDara, lerDecisao, textoDaraSim, textoDaraMotorista, nivelPorPalavras, lerNivel } from '../../supabase/functions/motora-robo/comandos.ts';
 import { tentarGemini } from '../../supabase/functions/motora-push/gemini.ts';
-import { textoDe, contatoOculto, ehDoRobo, criarRobo, empacotar, abrirPacote, numeroBR, mascarar, soBrasil, organizarPix } from '../nucleo.js';
+import { textoDe, contatoOculto, ehDoRobo, criarRobo, empacotar, abrirPacote, numeroBR, mascarar, soBrasil, separarPix } from '../nucleo.js';
 
 // motoristas cadastrados e dono nos testes; Dara (5562900000000) e 5562966667777 NÃO estão aqui
 const PERMITIDOS = ['5562911112222', '5562999999999', '5562999998888', '5562988888888', '5562977777777', '5562955556666', '5562933334444', '5562922223333', '5562944445555', '556233334444', '5562992661879'];
@@ -509,10 +509,28 @@ test('número de fora do Brasil não passa pelo do dono', () => {
   assert.equal(soBrasil('62892661879'), null); // +62 (Indonésia) com os mesmos 8 dígitos finais
   assert.equal(soBrasil('14155550123'), null);
 });
-test('copia e cola fica sozinho no fim da mensagem', () => {
-  const codigo = '00020126780014br.gov.bcb.pix0136abc0216MOTORA teste R$15204000053039865041.005802BR6304ABCD';
-  assert.equal(organizarPix(`Olá\n\n*Total: R$ 10,00*\n\nCopia e cola:\n${codigo} Obrigado.`), `Olá\n\n*Total: R$ 10,00*\n\nCopia e cola:\n\n${codigo}`);
-  assert.equal(organizarPix('sem pix'), 'sem pix');
+// pedido do dono (04/12/2026): o copia e cola vai numa 2ª mensagem só com o código, para copiar direto no WhatsApp
+const CODIGO_PIX = '00020126780014br.gov.bcb.pix0136abc0216MOTORA teste R$15204000053039865041.005802BR6304ABCD';
+test('copia e cola sai do texto e fica separado', () => {
+  assert.deepEqual(separarPix(`Olá\n\n*Total: R$ 10,00*\n\nCopia e cola:\n${CODIGO_PIX} Obrigado.`), { texto: 'Olá\n\n*Total: R$ 10,00*\n\nCopia e cola:', codigo: CODIGO_PIX });
+  assert.deepEqual(separarPix('sem pix'), { texto: 'sem pix', codigo: null });
+});
+test('Pix: 1ª mensagem com QR e descrição, 2ª só com o código, para o mesmo número', async () => {
+  const t = await ligado();
+  const s = t.sockets[0], saidas = [];
+  s.sendMessage = async (j, c) => { saidas.push([j, c]); };
+  t.st.pendentes = { ativo: true, mensagens: [{ id: 'p', nome: 'Ygor', telefones: ['62911112222'], texto: `Seu Pix\n*Total: R$ 10,00*\nCopia e cola:\n${CODIGO_PIX}`, imagem_url: 'https://x/qr.png' }] };
+  const p = t.robo.ciclo(); await t.avancar(200000); await p;
+  assert.equal(saidas.length, 2);
+  assert.deepEqual(saidas[0], ['5562911112222@s.whatsapp.net', { image: { url: 'https://x/qr.png' }, caption: 'Seu Pix\n*Total: R$ 10,00*\nCopia e cola:' }]);
+  assert.deepEqual(saidas[1], ['5562911112222@s.whatsapp.net', { text: CODIGO_PIX }]);
+  assert.equal(acoes(t, 'enviada').length, 1);
+});
+test('Pix: 2º número da ficha também recebe as duas mensagens', async () => {
+  const t = await ligado();
+  t.st.pendentes = { ativo: true, mensagens: [{ id: 'q', nome: 'Ygor', telefones: ['62911112222'], texto: `Pix\n${CODIGO_PIX}`, copias: ['62933334444'] }] };
+  const p = t.robo.ciclo(); await t.avancar(600000); await p;
+  assert.deepEqual(t.sockets[0].enviadas.map((e) => [e[0].slice(2, 13), e[1]]), [['62911112222', 'Pix'], ['62911112222', CODIGO_PIX], ['62933334444', 'Pix'], ['62933334444', CODIGO_PIX]]);
 });
 test('QR code do Asaas vai como imagem e recibo como PDF', () => {
   const robo = criarRobo({ logger: {}, qrcode: {}, chave: 'k', fetchFn: async () => ({ status: 200, ok: true, json: async () => ({}) }), pastaBase: path.join(os.tmpdir(), 'qr-' + Date.now()), relogio: { agora: () => 0, setTimeout: () => 0, clearTimeout: () => {}, dormir: async () => {} } });

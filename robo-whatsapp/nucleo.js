@@ -97,13 +97,14 @@ const HIST_SOB_PEDIDO = 6; // proto.HistorySync.HistorySyncType.ON_DEMAND: hist�
 const numeroDoJid = (jid) => String(jid).split('@')[0].split(':')[0];
 // número de fora do Brasil vira contato sem número: +62 (Indonésia) não pode ser confundido com o DDD 62 do dono
 export const soBrasil = (n) => (/^55\d{10,11}$/.test(String(n)) ? String(n) : null);
-// padrão do dono: uma mensagem só, com o QR em cima, o texto e, no fim, o copia e cola sozinho depois de uma linha em branco
+// pedido do dono (04/12/2026): o Pix sai em duas mensagens. A 1ª leva o QR e a descrição; a 2ª, só o código
+// copia e cola, para o motorista copiar direto no WhatsApp sem editar nada
 const BR_CODE = /000201.+6304[0-9A-Fa-f]{4}/;
-export function organizarPix(texto) {
+export function separarPix(texto) {
   const t = String(texto ?? ''), m = t.match(BR_CODE);
-  if (!m) return t;
+  if (!m) return { texto: t, codigo: null };
   const resto = t.split('\n').filter((l) => !l.includes(m[0])).join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  return `${resto}\n\n${m[0]}`;
+  return { texto: resto, codigo: m[0] };
 }
 
 export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn = (...a) => fetch(...a), pastaBase, relogio = relogioReal, aleatorio = Math.random, log: logExterno, aoReiniciar = null }) {
@@ -441,11 +442,20 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
   }
   // o arquivo da mensagem pode ser o recibo em PDF ou a imagem do QR code criada pelo Asaas
   function conteudoDe(m) {
-    const texto = organizarPix(m.texto);
+    const { texto } = separarPix(m.texto);
     if (m.imagem_url) return { image: { url: m.imagem_url }, caption: texto };
     if (m.pdf_url && /\.(png|jpe?g)(\?|$)/i.test(m.pdf_url)) return { image: { url: m.pdf_url }, caption: texto };
     if (m.pdf_url) return { document: { url: m.pdf_url }, mimetype: 'application/pdf', fileName: 'Recibo MOTORA.pdf', caption: texto };
     return { text: texto };
+  }
+  // 2ª mensagem do Pix: só o código; se falhar, tenta mais uma vez e nunca repete a 1ª
+  async function mandarCodigoPix(jid, m, tel) {
+    const { codigo } = separarPix(m.texto);
+    if (!codigo) return;
+    for (let vez = 1; vez <= 2; vez++) {
+      try { if (await mandar(jid, { text: codigo }, tel)) return; }
+      catch (e) { log(`Não consegui enviar o código Pix a ${m.nome} (tentativa ${vez}):`, e.message); }
+    }
   }
   async function enviar(m) {
     if (!(await listaPermitidos())) throw new Error('sem a lista de motoristas cadastrados'); // tenta de novo depois
@@ -459,6 +469,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
       // recibo: o PDF vai com o texto na mesma mensagem, para nunca sair duplicado
       if (!(await mandar(achado.jid, conteudoDe(m), tel))) continue;
       m.jidsEnviados = [achado.jid];
+      await mandarCodigoPix(achado.jid, m, tel);
       return true;
     }
     return false;
@@ -481,6 +492,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
         await relogio.dormir(a + Math.floor(aleatorio() * (b - a)));
         if (!conectado || !sock) return;
         if (!(await mandar(achado.jid, conteudoDe(m), tel))) continue;
+        await mandarCodigoPix(achado.jid, m, tel);
         enviadasNaHora.push(relogio.agora());
         log(`Cópia enviada a outro número da ficha de ${m.nome}.`);
       } catch (e) { log(`Não consegui enviar a outro número da ficha de ${m.nome}:`, e.message); }

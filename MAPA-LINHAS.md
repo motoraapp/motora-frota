@@ -1,6 +1,6 @@
 # Mapa de linhas do código (gerado por ferramentas/mapa.mjs, não edite à mão)
 
-Gerado em 04/12/2026, 08:49:06. Procure aqui com Grep e leia só as linhas indicadas.
+Gerado em 04/12/2026, 08:57:47. Procure aqui com Grep e leia só as linhas indicadas.
 Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 
 ## index.html (14115 linhas)
@@ -883,7 +883,7 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 
 (sem itens)
 
-## robo-whatsapp/nucleo.js (829 linhas)
+## robo-whatsapp/nucleo.js (841 linhas)
 
 26: mascarar()
 29: numeroBR()
@@ -898,69 +898,70 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 94: ehDoRobo()
 97: numeroDoJid()
 99: soBrasil()
-102: organizarPix()
-109: criarRobo()
-112: hora()
-113: log()
-123: pareado()
-124: limparLocal()
-126: motoraBruto()
-137: motora()
-143: avisarErroPareamento()
-145: *conexão guardada no Supabase*
-146: existeGuardada()
-147: restaurar()
-181: guardar()
-209: agendarBackup()
-215: *conexão com o WhatsApp*
-216: agendarAbrir()
-221: backoff()
-226: falhaAoAbrir()
-228: soltarSocket()
-235: abrir()
-266: *conversa que já existia (pedido do dono, 04/11/2026)*
-270: aoHistorico()
-278: conversaAntiga()
-290: aoMudar()
-319: esquecerConexao()
-325: aoCair()
-341: reabrirQr()
-366: *conectar pelo número*
-367: verificarPareamento()
-408: *quem pode receber (pedido do dono, 04/12/2026)*
-412: listaPermitidos()
-420: pode()
-425: *fila de envio*
-430: mandar()
-443: conteudoDe()
-450: enviar()
-468: enviarCopias()
-491: marcarEnviada()
-498: verReinicio()
-509: sinalDeVida()
-522: ciclo()
-557: *mensagens recebidas (comprovante de motorista e resposta do dono)*
-563: aoReceber()
-571: telefoneDe()
-580: avisarArquivoSemNumero()
-587: comRepeticao()
-595: responder()
-600: tratarRecebida()
-665: *atendimento de número desconhecido (saudação, aviso à Dara e conversa intermediada)*
-667: destino()
-675: encaminhar()
-680: ouvirDono()
-692: entregarAtendimento()
-717: pessoaRespondeu()
-730: chamarDara()
-755: cicloAtendimento()
-760: receberArquivo()
-779: *página do QR*
-780: pagina()
-794: *laços*
-795: repetir()
-802: iniciar()
-813: encerrar()
+103: separarPix()
+110: criarRobo()
+113: hora()
+114: log()
+124: pareado()
+125: limparLocal()
+127: motoraBruto()
+138: motora()
+144: avisarErroPareamento()
+146: *conexão guardada no Supabase*
+147: existeGuardada()
+148: restaurar()
+182: guardar()
+210: agendarBackup()
+216: *conexão com o WhatsApp*
+217: agendarAbrir()
+222: backoff()
+227: falhaAoAbrir()
+229: soltarSocket()
+236: abrir()
+267: *conversa que já existia (pedido do dono, 04/11/2026)*
+271: aoHistorico()
+279: conversaAntiga()
+291: aoMudar()
+320: esquecerConexao()
+326: aoCair()
+342: reabrirQr()
+367: *conectar pelo número*
+368: verificarPareamento()
+409: *quem pode receber (pedido do dono, 04/12/2026)*
+413: listaPermitidos()
+421: pode()
+426: *fila de envio*
+431: mandar()
+444: conteudoDe()
+452: mandarCodigoPix()
+460: enviar()
+479: enviarCopias()
+503: marcarEnviada()
+510: verReinicio()
+521: sinalDeVida()
+534: ciclo()
+569: *mensagens recebidas (comprovante de motorista e resposta do dono)*
+575: aoReceber()
+583: telefoneDe()
+592: avisarArquivoSemNumero()
+599: comRepeticao()
+607: responder()
+612: tratarRecebida()
+677: *atendimento de número desconhecido (saudação, aviso à Dara e conversa intermediada)*
+679: destino()
+687: encaminhar()
+692: ouvirDono()
+704: entregarAtendimento()
+729: pessoaRespondeu()
+742: chamarDara()
+767: cicloAtendimento()
+772: receberArquivo()
+791: *página do QR*
+792: pagina()
+806: *laços*
+807: repetir()
+814: iniciar()
+825: encerrar()
 
 ## robo-whatsapp/robo.js (28 linhas)
 
