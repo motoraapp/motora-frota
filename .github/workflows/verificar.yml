@@ -20,7 +20,7 @@ jobs:
       - name: Conferir sintaxe do app, robô e arquivos JSON
         run: node .github/scripts/verificar.mjs
       - name: Testes do robô do WhatsApp (só envia para motorista cadastrado e para o dono)
-        run: node --test robo-whatsapp/test/
+        run: node --test robo-whatsapp/test/robo.test.js
       - name: Teste de regressão da lentidão (recarga sem consultas em fila)
         run: node .github/scripts/teste-recarga.mjs
       - name: Teste das regras da placa do ar (A mimi, volume da TV; automático retirado)
