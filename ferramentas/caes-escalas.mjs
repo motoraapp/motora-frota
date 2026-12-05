@@ -31,12 +31,12 @@ const AJUSTES = { elvis: {}, belinha: {}, maya: {} };
 // valores FIXOS (ignoram o cálculo): poses em que a régua da cor-marca engana (cabeça de costas ou muito virada)
 const FIXOS = {
   elvis: {
-    lingua: 0.94, andando_1: 1.00, andando_2: 0.95, andando_passo_1: 0.99, andando_passo_2: 0.99, andando_passo_4: 0.97,
+    lingua: 0.94, andando_1: 1.00, andando_2: 0.95, andando_passo_1: 0.99, andando_passo_2: 0.99, andando_passo_4: 1.00,
     bebendo: 0.97, comendo: 0.98, correndo_1: 1.22, correndo_2: 1.18, correndo_entre_1: 0.97, correndo_entre_2: 1.10, correndo_inicio: 1.06,
     deitando_transicao: 1.00, dormindo_deitado: 1.00, encostando_giro_frente: 0.96, fazendo_xixi: 1.00,
     latindo: 0.96, mexendo_cabeca: 1.00, rosnando: 0.92, sentado: 1.00, sentando_meio: 0.99, sentindo_calor: 1.00, tremendo_frio: 1.00, virando_costas: 0.96,
-    // desenhos novos de 16/11/2026: já vêm no MESMO enquadramento do em pé (topo y100, pés y949) = escala 1,00
-    acordando: 1, andando_passo_3: 1, correndo_2_pouso: 1, costas_total: 1, curioso: 1, frente_total: 1, meio_comer: 1, pulo_pouso: 1, pulo_prep: 1,
+    // desenhos novos de 16/11/2026: já vêm no MESMO enquadramento do em pé (topo y100, pés y949) = escala 1,00 (ajustes finos para o corpo/cabeça baterem exato)
+    acordando: 1, andando_passo_3: 1, correndo_2_pouso: 0.97, costas_total: 1, curioso: 1, frente_total: 1, meio_comer: 0.98, pulo_pouso: 1, pulo_prep: 1,
   },
   belinha: {
     andando_1: 0.96, andando_2: 0.94, andando_frente: 0.99, bebendo: 1.01, comendo: 1.02,
