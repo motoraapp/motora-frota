@@ -5,10 +5,11 @@
 // + "Pagamento confirmado" vira RECIBO no WhatsApp (valor, semana e o que foi pago)
 // + "cobranca": botão Cobrar atraso (a IA escreve a cobrança)
 import webpush from "npm:web-push@3.6.7";
-import { PDFDocument, StandardFonts } from "npm:pdf-lib@1.17.1";
+import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
+import { desenharComprovante } from "./recibo-pdf.js";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { tentarGemini } from "./gemini.ts";
-import { ehRecibo as ehTituloRecibo, preparaMensagem } from "./regras.js";
+import { canaisDoAviso, comPrefixo, ehRecibo as ehTituloRecibo, preparaMensagem } from "./regras.js";
 
 function serviceKey() {
   const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -172,15 +173,16 @@ async function motoristasDoAviso() {
 
 // Recibo: último pagamento aceito e o que ele quitou
 async function reciboDados(driverId: string) {
-  const { data: r } = await admin.from("receipts").select("id, created_at, ai_result")
+  const { data: r } = await admin.from("receipts").select("id, created_at, confirmed_at, ai_result")
     .eq("driver_id", driverId).is("rejected_at", null).not("confirmed_at", "is", null)
     .order("confirmed_at", { ascending: false }).limit(1).maybeSingle();
   if (!r) return null;
   const { data: h } = await admin.from("pix_history").select("due_at, amount, description, period_start, period_end, recibo_descricao")
     .eq("receipt_id", r.id).order("due_at").limit(5);
-  const res = (r.ai_result || {}) as { valor?: number; data_hora?: string };
+  const res = (r.ai_result || {}) as { valor?: number; data_hora?: string; id_transacao?: string; origem?: string };
   const lines: string[] = ["RECIBO DE PAGAMENTO"];
   const must: string[] = [];
+  const itens: { periodo: string; descricao: string }[] = [];
   const valor = res.valor ?? (h ?? []).reduce((t, x) => t + Number(x.amount || 0), 0);
   if (valor) { lines.push(`Valor pago: ${brl(valor)}`); must.push(brl(valor)); }
   lines.push(`Data do pagamento: ${fmtDia(r.created_at)}`);
@@ -191,12 +193,21 @@ async function reciboDados(driverId: string) {
     const ate = x.period_end ? fmtDia(`${x.period_end}T12:00:00-03:00`) : fmtDia(dom.toISOString());
     const desc = x.recibo_descricao || x.description;
     lines.push(`Período de ${de} a ${ate}${desc ? " — " + String(desc).replace(/\n/g, " · ") : ""}`);
+    itens.push({ periodo: `${de} a ${ate}`, descricao: desc ? String(desc).replace(/\n/g, " · ") : "" });
   }
-  return { extra: lines.join("\n"), must };
+  // dados do PDF no formato de comprovante (pedido do dono, 05/12/2026; recibo-pdf.js)
+  const { data: dr } = await admin.from("profiles").select("name").eq("id", driverId).maybeSingle();
+  const receb = await setting("pix_recebedor");
+  const quando = res.data_hora && !isNaN(Date.parse(res.data_hora)) ? res.data_hora : (r.confirmed_at || r.created_at);
+  const pdf = { motorista: String(dr?.name || ""), recebedor: String(receb?.nome || ""), valor, dataHora: quando,
+    forma: res.origem === "asaas" ? "Pix (Asaas)" : "Pix", idTransacao: String(res.id_transacao || ""), autenticacao: String(r.id), itens };
+  return { extra: lines.join("\n"), must, pdf };
 }
 
 // Recibo em PDF (vai junto no WhatsApp pelo robô; na Área IA tem o botão PDF)
-async function gerarPdfRecibo(nome: string, texto: string) {
+// deno-lint-ignore no-explicit-any
+async function gerarPdfRecibo(nome: string, texto: string, dados?: any) {
+  if (dados) return await desenharComprovante({ PDFDocument, StandardFonts, rgb }, dados); // formato de comprovante
   const pdf = await PDFDocument.create();
   let page = pdf.addPage([595, 842]);
   const fonte = await pdf.embedFont(StandardFonts.Helvetica), negrito = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -220,7 +231,7 @@ async function gerarPdfRecibo(nome: string, texto: string) {
   return await pdf.save();
 }
 
-async function queueWhatsApp(driverId: string, title: string, body: string, opts: { extra?: string; must?: string[]; tom?: string; avisarDono?: boolean; vencimento?: string } = {}) {
+async function queueWhatsApp(driverId: string, title: string, body: string, opts: { extra?: string; must?: string[]; tom?: string; avisarDono?: boolean; vencimento?: string; prefixo?: string } = {}) {
   try {
     const { data: d } = await admin.from("profiles").select("id, name, pix_amount, pix_link, pix_code, pix_description, pix_extra").eq("id", driverId).maybeSingle();
     if (!d) return null;
@@ -238,9 +249,11 @@ async function queueWhatsApp(driverId: string, title: string, body: string, opts
       else if (d.pix_code) { lines.push(`Pix copia e cola: ${d.pix_code}`); must.push(d.pix_code); }
     }
     const ehRecibo = ehTituloRecibo(title);
+    // deno-lint-ignore no-explicit-any
+    let dadosPdf: any = null;
     if (ehRecibo && !opts.extra) {
       const rec = await reciboDados(driverId);
-      if (rec) { lines.push(rec.extra); must.push(...rec.must); }
+      if (rec) { lines.push(rec.extra); must.push(...rec.must); dadosPdf = rec.pdf; }
     }
     const extra = lines.join("\n");
     // Novo Pix: texto fixo e organizado, sem IA, com o código numa linha só dele para copiar
@@ -249,10 +262,11 @@ async function queueWhatsApp(driverId: string, title: string, body: string, opts
     // se a IA esquecer ou mudar algum dado importante, usa a mensagem padrão
     const norm = (s: string) => s.replace(/\s/g, ""); // "R$ 650,00" com espaço comum ou especial
     if (!message || must.some((m) => !norm(message!).includes(norm(m)))) message = baseMessage(first, title, body, extra);
+    message = comPrefixo(message, opts.prefixo || ""); // lembrete das 19h começa com "LEMBRETE" (pedido do dono, 05/12/2026)
     let arquivo_path: string | null = null;
     if (ehRecibo) {
       try {
-        const bytes = await gerarPdfRecibo(String(d.name || ""), extra || body);
+        const bytes = await gerarPdfRecibo(String(d.name || ""), extra || body, dadosPdf);
         const path = `${driverId}/recibo-${Date.now()}.pdf`;
         const up = await admin.storage.from("docs").upload(path, bytes, { contentType: "application/pdf", upsert: true });
         if (!up.error) arquivo_path = path; else console.error("recibo pdf", up.error.message);
@@ -300,11 +314,11 @@ function textoBoasVindas(d: any, v: any, login: string, senha: string | null, pr
   return l.join("\n");
 }
 
-async function sendToDriver(driverId: string, payload: Record<string, string>, opts: { extra?: string; must?: string[]; tom?: string; vencimento?: string } = {}) {
+async function sendToDriver(driverId: string, payload: Record<string, string>, opts: { extra?: string; must?: string[]; tom?: string; vencimento?: string; prefixo?: string } = {}, canais = { app: true, whatsapp: true }) {
   // devolução informada: nada vai ao motorista sem o dono aprovar; a notificação sai junto com a aprovação (aprovar_msg)
   const { data: p } = await admin.from("profiles").select("pix_extra").eq("id", driverId).maybeSingle();
-  const sent = p?.pix_extra?.devolucao ? 0 : await sendTo([driverId], payload);
-  await queueWhatsApp(driverId, payload.title, payload.body, opts);
+  const sent = p?.pix_extra?.devolucao || !canais.app ? 0 : await sendTo([driverId], payload);
+  if (canais.whatsapp) await queueWhatsApp(driverId, payload.title, payload.body, opts);
   return sent;
 }
 
@@ -339,7 +353,7 @@ Deno.serve(async (req) => {
         return json({ sent });
       }
       if (body.type === "driver_alert" && body.driver_id) {
-        const sent = await sendToDriver(String(body.driver_id), { title: String(body.title || "MOTORA"), body: String(body.body || ""), url: safeUrl(body.url) }, { extra: body.extra ? String(body.extra) : undefined, must: Array.isArray(body.must) ? body.must.map(String) : undefined, tom: body.tom ? String(body.tom) : undefined });
+        const sent = await sendToDriver(String(body.driver_id), { title: String(body.title || "MOTORA"), body: String(body.body || ""), url: safeUrl(body.url) }, { extra: body.extra ? String(body.extra) : undefined, must: Array.isArray(body.must) ? body.must.map(String) : undefined, tom: body.tom ? String(body.tom) : undefined, prefixo: body.prefixo ? String(body.prefixo) : undefined }, canaisDoAviso(body));
         return json({ sent });
       }
       return json({ error: "tipo desconhecido" }, 400);

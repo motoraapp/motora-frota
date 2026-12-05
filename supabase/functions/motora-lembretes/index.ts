@@ -1,16 +1,18 @@
 // MOTORA - lembretes da cobrança semanal (crons "motora-lembretes" 08:30 quem=dono, "motora-pix-auto" 10:00 quem=pix_auto,
-// "motora-lembretes-motorista-12h" 12:00 e "motora-lembretes-motorista" 19:00 quem=motorista, Brasília)
+// "motora-lembretes-motorista-12h" 12:00 canal=app e "motora-lembretes-motorista" 19:00 canal=whatsapp, quem=motorista, Brasília)
 // 1) DONO, 2 dias antes do dia de pagamento: "confirme o valor" (notificação), para cada motorista.
 //    É só um lembrete: se o dono não mudar nada, o Pix automático sai com o valor mostrado.
-// 2) MOTORISTA, no dia do vencimento (12h e 19h), se o Pix ainda não foi pago e não há comprovante (app ou WhatsApp): lembrete por notificação e WhatsApp.
+// 2) MOTORISTA, no dia do vencimento, se o Pix ainda não foi pago e não há comprovante (app ou WhatsApp): 12h só notificação do app;
+//    19h só WhatsApp, começando com "LEMBRETE" (pedido do dono, 05/12/2026; lembrete.js).
 //    Pix manual: pede para enviar o comprovante. Asaas/PicPay: não fala de comprovante (a conferência é sozinha).
 // 4) PIX AUTOMÁTICO DO MOTORA (ficha: Forma de cobrança "Pix automático do MOTORA" = pix_extra.pix_auto): 2 dias antes, às 10h,
 //    cria o Pix copia e cola (BR Code do Banco Central, sem API de banco) com a chave do dono (app_settings pix_recebedor) e o valor da semana.
-//    Sem aviso ao motorista nessa hora: ele recebe o Pix (com o código) no dia do pagamento, nos lembretes das 12h e 19h.
+//    Sem aviso ao motorista nessa hora: ele recebe o Pix (com o código) no dia do pagamento, no lembrete do app às 12h e no WhatsApp das 19h (com o código).
 // O aviso de Pix criado (1 dia antes) do Asaas/PicPay sai das funções motora-asaas e motora-picpay.
 // { "acao": "lembrar", "simular": true } só devolve o que seria enviado, sem enviar nada.
 // { "acao": "lembrar", "quem": "pix_auto", "simular": true, "testar": "<id do motorista>" } mostra a conta e o código dele, sem gravar.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { opcoesLembrete } from "./lembrete.js";
 
 function serviceKey() {
   const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -89,7 +91,7 @@ async function avisoDono(d: Extra, aluguel: number | null) {
   const auto = formaAuto(d);
   const como = auto
     ? `Amanhã o ${auto} cria o Pix com esse valor. Se precisar mudar, ajuste a ficha do motorista hoje ou amanhã até as 7h.`
-    : d.pix_extra?.pix_auto && !d.pix_extra?.devolucao ? "Hoje às 10h o MOTORA cria o Pix com esse valor; ele recebe no dia do pagamento, às 12h. Se precisar mudar, ajuste a ficha do motorista antes das 10h."
+    : d.pix_extra?.pix_auto && !d.pix_extra?.devolucao ? "Hoje às 10h o MOTORA cria o Pix com esse valor; ele recebe no dia do pagamento (app às 12h, WhatsApp com o código às 19h). Se precisar mudar, ajuste a ficha do motorista antes das 10h."
     : "Pagamento manual: confira o valor e envie o Pix para ele.";
   return {
     type: "master_alert", url: "/",
@@ -98,7 +100,7 @@ async function avisoDono(d: Extra, aluguel: number | null) {
   };
 }
 
-async function avisoMotorista(d: Extra) {
+async function avisoMotorista(d: Extra, canal = "") {
   if (d.pix_extra?.sem_cobranca) return null;
   if (!d.pix_due_at || !d.pix_sent_at || diaBR(d.pix_due_at) !== hojeBR()) return null;
   const { data: cob } = await admin.from("pix_history").select("paid_at").eq("driver_id", d.id).eq("sent_at", d.pix_sent_at).maybeSingle();
@@ -113,7 +115,7 @@ async function avisoMotorista(d: Extra) {
   const comprovante = automatico ? "" : " Depois de pagar, envie o comprovante pelo app ou pelo WhatsApp.";
   // o Pix copia e cola vai junto no WhatsApp (no Pix automático do MOTORA é o primeiro envio do código ao motorista)
   const codigo = d.pix_code ? { extra: `${d.pix_description ? d.pix_description + "\n\n" : ""}Pix copia e cola:\n${d.pix_code}`, must: [d.pix_code, ...(d.pix_amount != null && !vivos.length ? [brl(d.pix_amount)] : [])] } : {};
-  const base = { type: "driver_alert", driver_id: d.id, url: "/?aba=pagamento", ...codigo };
+  const base = { type: "driver_alert", driver_id: d.id, url: "/?aba=pagamento", ...codigo, ...opcoesLembrete(canal) };
   if (vivos.length) return { ...base, title: "Lembrete de pagamento", body: `Ainda falta uma parte do pagamento que vence hoje, até 23:59. Veja o valor no app.${comprovante}` };
   return { ...base, title: "Seu Pix vence hoje", body: `Pagamento até hoje, 23:59.${d.pix_amount != null ? ` Valor: ${brl(d.pix_amount)}.` : ""}${comprovante}` };
 }
@@ -280,9 +282,9 @@ async function pixAutomatico(d: Extra, rec: Extra, simular: boolean, forcar = fa
   if (error) throw new Error("salvar no app: " + error.message);
   const { data: atual } = await admin.from("profiles").select("pix_due_at").eq("id", d.id).maybeSingle();
   const prazo = atual?.pix_due_at ? new Date(atual.pix_due_at).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "2-digit" }) : venc.iso.split("-").reverse().join("/");
-  // pedido do dono (04/11/2026): o motorista NÃO é avisado agora; o Pix vai para ele só no dia do pagamento (lembretes das 12h e 19h, com o código)
+  // pedido do dono (04/11/2026): o motorista NÃO é avisado agora; o Pix vai para ele só no dia do pagamento (app às 12h; WhatsApp com o código às 19h)
   const avisos = [
-    { type: "master_alert", url: "/", title: `Pix criado: ${d.name}, ${brl(total)}`, body: `O MOTORA criou o Pix (vence ${prazo}). O motorista recebe o Pix no dia do pagamento, às 12h.` },
+    { type: "master_alert", url: "/", title: `Pix criado: ${d.name}, ${brl(total)}`, body: `O MOTORA criou o Pix (vence ${prazo}). O motorista recebe o Pix no dia do pagamento (app às 12h, WhatsApp com o código às 19h).` },
   ];
   return { motorista: d.name, valor: total, vencimento: venc.iso, avisos };
 }
@@ -320,7 +322,7 @@ async function enviar(avisos: Extra[]) {
   }
 }
 
-async function lembrar(simular: boolean, quem: string, testar = ""): Promise<Extra[]> {
+async function lembrar(simular: boolean, quem: string, testar = "", canal = ""): Promise<Extra[]> {
   if (quem === "pix_auto") {
     const { out, avisos } = await pixAutoTodos(simular, testar);
     if (!simular) await enviar(avisos);
@@ -344,7 +346,7 @@ async function lembrar(simular: boolean, quem: string, testar = ""): Promise<Ext
   for (const d of lista ?? []) {
     try {
       const { data: v } = d.vehicle_id ? await admin.from("vehicles").select("rent_amount").eq("id", d.vehicle_id).maybeSingle() : { data: null };
-      for (const a of [quem !== "motorista" ? await avisoDono(d, v?.rent_amount ?? null) : null, quem !== "dono" ? await avisoMotorista(d) : null]) if (a) avisos.push(a);
+      for (const a of [quem !== "motorista" ? await avisoDono(d, v?.rent_amount ?? null) : null, quem !== "dono" ? await avisoMotorista(d, canal) : null]) if (a) avisos.push(a);
     } catch (e) { console.error("lembrete", d.name, e); }
   }
   if (!simular) await enviar(avisos);
@@ -356,7 +358,7 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     if (req.headers.get("x-cron-token") !== (await secret("cron_token"))) return json({ error: "proibido" }, 403);
     if (body.acao !== "lembrar") return json({ error: "ação desconhecida" }, 400);
-    const avisos = await lembrar(body.simular === true, String(body.quem || ""), String(body.testar || ""));
+    const avisos = await lembrar(body.simular === true, String(body.quem || ""), String(body.testar || ""), String(body.canal || ""));
     console.log("lembretes", JSON.stringify(avisos.map((a) => a.title || a.motorista)));
     return json({ ok: true, simulado: body.simular === true, avisos });
   } catch (e) {
