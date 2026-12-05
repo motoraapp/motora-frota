@@ -9,7 +9,7 @@ import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
 import { desenharComprovante } from "./recibo-pdf.js";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { tentarGemini } from "./gemini.ts";
-import { canaisDoAviso, comPrefixo, ehRecibo as ehTituloRecibo, preparaMensagem } from "./regras.js";
+import { canaisDoAviso, comPrefixo, ehRecibo as ehTituloRecibo, nomeRecebedor, preparaMensagem } from "./regras.js";
 
 function serviceKey() {
   const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -198,8 +198,9 @@ async function reciboDados(driverId: string) {
   // dados do PDF no formato de comprovante (pedido do dono, 05/12/2026; recibo-pdf.js)
   const { data: dr } = await admin.from("profiles").select("name").eq("id", driverId).maybeSingle();
   const receb = await setting("pix_recebedor");
+  const { data: dono } = await admin.from("profiles").select("name").eq("role", "master").limit(1).maybeSingle();
   const quando = res.data_hora && !isNaN(Date.parse(res.data_hora)) ? res.data_hora : (r.confirmed_at || r.created_at);
-  const pdf = { motorista: String(dr?.name || ""), recebedor: String(receb?.nome || ""), valor, dataHora: quando,
+  const pdf = { motorista: String(dr?.name || ""), recebedor: nomeRecebedor(dono?.name, receb?.nome), valor, dataHora: quando,
     forma: res.origem === "asaas" ? "Pix (Asaas)" : "Pix", idTransacao: String(res.id_transacao || ""), autenticacao: String(r.id), itens };
   return { extra: lines.join("\n"), must, pdf };
 }

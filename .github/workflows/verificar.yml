@@ -27,6 +27,8 @@ jobs:
         run: node .github/scripts/teste-lembrete.mjs
       - name: Teste do recibo no formato de comprovante
         run: node .github/scripts/teste-recibo-comprovante.mjs
+      - name: Teste do nome de quem recebeu no recibo (nome completo do dono)
+        run: node .github/scripts/teste-recibo-recebedor.mjs
       - name: Teste de regressão da lentidão (recarga sem consultas em fila)
         run: node .github/scripts/teste-recarga.mjs
       - name: Teste das regras da placa do ar (A mimi, volume da TV; automático retirado)

@@ -17,3 +17,7 @@ export const comPrefixo = (msg, prefixo) => {
   if (!prefixo || m.trimStart().toUpperCase().startsWith(String(prefixo).toUpperCase())) return m;
   return `${prefixo}\n\n${m}`;
 };
+
+// Bug de 05/12/2026: o recibo saía com "Quem recebeu: Thiago" (nome curto do Novo Pix). No recibo vai o nome completo
+// do cadastro do dono; sem ele, o nome do Pix; sem nenhum, MOTORA. Testado em .github/scripts/teste-recibo-recebedor.mjs.
+export const nomeRecebedor = (nomeDono, nomePix) => String(nomeDono || '').trim() || String(nomePix || '').trim() || 'MOTORA';
