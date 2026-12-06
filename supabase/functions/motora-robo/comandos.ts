@@ -223,3 +223,12 @@ export function escolherConversa(abertas: Conversa[], citado: unknown): { conver
   if (abertas.length === 1) return { conversa: abertas[0] };
   return { resposta: `Há ${abertas.length} conversas abertas: ${abertas.map((a) => foneBonito(a.telefone)).join(", ")}. Segure a mensagem da pessoa, toque em Responder e escreva.` };
 }
+
+// Robô principal (PC do dono) e reserva (Positivo): só um usa o WhatsApp por vez (06/12/2026).
+// Cada robô grava só o próprio sinal (principal: {em}; reserva: {em, ativo}), então um não apaga o do outro.
+export const SEM_SINAL_MS = 3 * 60_000; // maior que os 2 min em que o robô para sozinho sem falar com o MOTORA
+export function decidirVez({ papel, ligado, principal, reserva, agora }: { papel: string; ligado: boolean; principal: { em: number } | null; reserva: { em: number; ativo?: boolean } | null; agora: number }) {
+  if (papel !== "reserva") return { vez: !(reserva?.ativo && agora - reserva.em < SEM_SINAL_MS), ativo: false };
+  const vez = !!principal && agora - principal.em >= SEM_SINAL_MS; // nunca assume sem já ter visto o principal
+  return { vez, ativo: vez || ligado }; // mandada parar, continua "ativa" até avisar que soltou
+}

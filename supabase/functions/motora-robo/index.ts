@@ -2,6 +2,7 @@
 // O robô só DISPARA mensagens (não lê nem responde ninguém). Quem escreve as mensagens é a IA (Gemini)
 // na função motora-push, com a chave já cadastrada; elas ficam na tabela whatsapp_queue.
 // O robô usa só a chave "robo_token" (não tem acesso ao banco).
+//   acao "vez":       diz se este robô (principal ou reserva) pode usar o WhatsApp agora
 //   acao "pendentes": devolve até 5 mensagens para enviar (só se o envio automático estiver ligado)
 //   acao "enviada":   marca a mensagem como enviada
 //   acao "falhou":    avisa o dono que uma mensagem não foi (ela continua no botão Enviar da Área IA)
@@ -9,7 +10,7 @@
 //   acao "atendimento": número desconhecido é saudado; sem resposta em 3 min, a Dara é chamada e a conversa passa por ela
 //   acao "comprovante_url" / "comprovante_salvar": foto ou PDF de motorista cadastrado vira comprovante no app
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { chaveContato, chaveFone, escolher, escolherConversa, extensao, foneBonito, lerComando, lerNivel, MINUTOS_NIVEL, nivelPorPalavras, primeiroNome, promptNivel, saudacao, textoDara, textoDaraMotorista, textoDaraSim, lerDecisao, promptResumo, lerResumo, promptDara, lerMensagemIA, avisoDaraValido, ofertaVeiculo, promptCliente, lerRespostaCliente, valoresConferem, TEXTO_ESPERA, type Nivel } from "./comandos.ts";
+import { decidirVez, chaveContato, chaveFone, escolher, escolherConversa, extensao, foneBonito, lerComando, lerNivel, MINUTOS_NIVEL, nivelPorPalavras, primeiroNome, promptNivel, saudacao, textoDara, textoDaraMotorista, textoDaraSim, lerDecisao, promptResumo, lerResumo, promptDara, lerMensagemIA, avisoDaraValido, ofertaVeiculo, promptCliente, lerRespostaCliente, valoresConferem, TEXTO_ESPERA, type Nivel } from "./comandos.ts";
 import { tentarGemini } from "./gemini.ts";
 
 function serviceKey() {
@@ -116,6 +117,19 @@ Deno.serve(async (req) => {
       const dono = chaveFone(await secret("dono_whatsapp"));
       if (dono) chaves.add(dono);
       return json({ chaves: [...chaves] });
+    }
+
+    // principal (PC do dono) e reserva (Positivo): quem pode ficar conectado agora
+    if (body.acao === "vez") {
+      const papel = body.papel === "reserva" ? "reserva" : "principal";
+      const { data: sinais, error } = await admin.from("app_settings").select("key, value").in("key", ["robo_vez_principal", "robo_vez_reserva"]);
+      if (error) return json({ error: error.message }, 500);
+      const sinal = (n: string) => sinais?.find((x) => x.key === "robo_vez_" + n)?.value ?? null;
+      const agora = Date.now();
+      const { vez, ativo } = decidirVez({ papel, ligado: !!body.ligado, principal: sinal("principal"), reserva: sinal("reserva"), agora });
+      const grava = await admin.from("app_settings").upsert({ key: "robo_vez_" + papel, value: papel === "reserva" ? { em: agora, ativo } : { em: agora }, updated_at: new Date().toISOString() });
+      if (grava.error) return json({ error: grava.error.message }, 500);
+      return json({ vez });
     }
 
     if (body.acao === "pendentes") {

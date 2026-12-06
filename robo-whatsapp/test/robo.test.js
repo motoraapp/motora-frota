@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { chaveFone, lerComando, escolher, extensao, saudacao, foneBonito, escolherConversa, ofertaVeiculo, valoresConferem, promptCliente, chaveContato, textoDara, avisoDaraValido, promptDara, lerDecisao, textoDaraSim, textoDaraMotorista, nivelPorPalavras, lerNivel } from '../../supabase/functions/motora-robo/comandos.ts';
+import { chaveFone, lerComando, escolher, extensao, saudacao, foneBonito, escolherConversa, ofertaVeiculo, valoresConferem, promptCliente, chaveContato, decidirVez, textoDara, avisoDaraValido, promptDara, lerDecisao, textoDaraSim, textoDaraMotorista, nivelPorPalavras, lerNivel } from '../../supabase/functions/motora-robo/comandos.ts';
 import { tentarGemini } from '../../supabase/functions/motora-push/gemini.ts';
 import { textoDe, contatoOculto, ehDoRobo, criarRobo, empacotar, abrirPacote, numeroBR, mascarar, soBrasil, separarPix } from '../nucleo.js';
 
@@ -14,7 +14,7 @@ const CREDS = '{"account":{},"me":{"id":"x"}}';
 
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
 
-function montar({ sessao = null, rotas = {} } = {}) {
+function montar({ sessao = null, rotas = {}, papel } = {}) {
   let agora = 1_800_000_000_000, seq = 0;
   const timers = new Map(), esperas = [];
   const relogio = {
@@ -46,6 +46,7 @@ function montar({ sessao = null, rotas = {} } = {}) {
     if (rotas[b.acao]) return rotas[b.acao](resp, b);
     if (b.acao === 'pendentes') return resp(200, st.pendentes);
     if (b.acao === 'permitidos') return resp(200, { chaves: PERMITIDOS.map(chaveFone) });
+    if (b.acao === 'vez') return resp(200, { vez: true });
     if (b.acao === 'parear_ver') return resp(200, st.parear);
     if (b.acao === 'sessao_enviar') return resp(200, { url: 'https://guardar/123456789012?token=x' });
     if (b.acao === 'sessao_baixar') return st.sessao ? resp(200, { url: 'https://baixar/1' }) : resp(404, { error: 'não' });
@@ -67,7 +68,7 @@ function montar({ sessao = null, rotas = {} } = {}) {
     },
   };
   const pastaBase = fs.mkdtempSync(path.join(os.tmpdir(), 'robo-t-'));
-  const robo = criarRobo({ baileys, logger: {}, qrcode: { toDataURL: async (q) => 'data:' + q }, chave: 'k', fetchFn, pastaBase, relogio, aleatorio: () => 0.5, log: (t) => logs.push(t) });
+  const robo = criarRobo({ baileys, logger: {}, qrcode: { toDataURL: async (q) => 'data:' + q }, chave: 'k', papel, fetchFn, pastaBase, relogio, aleatorio: () => 0.5, log: (t) => logs.push(t) });
   const qr = (s = sockets.at(-1)) => s.ev.emit('connection.update', { qr: 'QR' });
   const abre = (s = sockets.at(-1)) => s.ev.emit('connection.update', { connection: 'open' });
   const cai = (c, s = sockets.at(-1)) => s.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: c === undefined ? new Error('x') : Object.assign(new Error('x'), { output: { statusCode: c } }) } });
@@ -785,4 +786,96 @@ test('proteção: "digitando..." antes de enviar e freio quando o WhatsApp encer
   t.estado.creds.me = { id: 'x' }; t.estado.creds.account = {};
   t.cai(401); await t.flush();
   assert.equal(acoes(t, 'freio').length, 1);
+});
+
+// ---------- robô reserva no Positivo (pedido do dono, 06/12/2026) ----------
+const MINUTO = 60_000;
+const vez = (v) => ({ vez: (resp) => { if (v.erro) throw new Error('sem rede'); return resp(v.status || 200, { vez: v.vez }); } });
+
+test('servidor: reserva só assume depois de 3 min sem sinal do principal, e nunca sem ter visto o principal', () => {
+  const agora = 10 * MINUTO;
+  const d = (principal) => decidirVez({ papel: 'reserva', ligado: false, principal, reserva: null, agora }).vez;
+  assert.equal(d(null), false);
+  assert.equal(d({ em: agora - 2 * MINUTO }), false);
+  assert.equal(d({ em: agora - 4 * MINUTO }), true);
+});
+
+test('servidor: principal que volta espera a reserva soltar a conexão (nunca os dois juntos)', () => {
+  const agora = 10 * MINUTO, principal = { em: agora };
+  const p = (reserva) => decidirVez({ papel: 'principal', ligado: false, principal: null, reserva, agora }).vez;
+  assert.equal(p({ em: agora - MINUTO, ativo: true }), false);
+  assert.equal(p({ em: agora - MINUTO, ativo: false }), true);
+  assert.equal(p({ em: agora - 4 * MINUTO, ativo: true }), true); // reserva sumiu
+  const parando = decidirVez({ papel: 'reserva', ligado: true, principal, reserva: null, agora });
+  assert.deepEqual(parando, { vez: false, ativo: true }); // manda parar, mas ainda segura até confirmar
+  assert.deepEqual(decidirVez({ papel: 'reserva', ligado: false, principal, reserva: null, agora }), { vez: false, ativo: false });
+});
+
+test('reserva em espera: não conecta no WhatsApp nem mexe na fila do MOTORA', async () => {
+  const t = montar({ papel: 'reserva', rotas: vez({ vez: false }) });
+  t.robo.iniciar(); await t.avancar(30 * MINUTO);
+  assert.equal(t.sockets.length, 0);
+  assert.deepEqual([...new Set(t.chamadas.map((c) => c.acao))], ['vez']);
+  assert.equal(t.chamadas[0].papel, 'reserva');
+  await t.robo.encerrar();
+});
+
+test('reserva assume e solta quando o principal volta (guardando a conexão antes)', async () => {
+  const v = { vez: true };
+  const t = montar({ papel: 'reserva', rotas: vez(v) });
+  t.robo.iniciar(); await t.avancar(1000);
+  assert.equal(t.sockets.length, 1);
+  t.estado.creds.account = {}; t.estado.creds.me = { id: 'x' };
+  fs.writeFileSync(path.join(t.robo.PASTA, 'creds.json'), CREDS);
+  t.abre(); await t.flush();
+  assert.equal(t.robo.conectado, true);
+  v.vez = false; const guardadas = t.puts.length;
+  await t.avancar(31_000);
+  assert.equal(t.robo.conectado, false);
+  assert.equal(t.sockets[0].ended, true);
+  assert.equal(t.puts.length, guardadas + 1);
+  assert.equal(acoes(t, 'vez').at(-1).ligado, false);
+  await t.avancar(30 * MINUTO);
+  assert.equal(t.sockets.length, 1);
+  await t.robo.encerrar();
+});
+
+test('principal sem falar com o MOTORA há 2 min solta o WhatsApp (a reserva vai assumir) e volta depois', async () => {
+  const v = { vez: true };
+  const t = montar({ rotas: vez(v) });
+  t.robo.iniciar(); await t.avancar(1000); t.abre(); await t.flush();
+  v.erro = true; await t.avancar(60_000);
+  assert.equal(t.robo.conectado, true); // um tropeço curto não derruba
+  await t.avancar(90_000);
+  assert.equal(t.robo.conectado, false);
+  assert.equal(t.sockets[0].ended, true);
+  v.erro = false; await t.avancar(31_000);
+  assert.equal(t.sockets.length, 2);
+  await t.robo.encerrar();
+});
+
+test('função antiga no servidor: o principal segue funcionando e a reserva fica parada', async () => {
+  const antiga = vez({ status: 400 });
+  const p = montar({ rotas: antiga }); p.robo.iniciar(); await p.avancar(1000);
+  assert.equal(p.sockets.length, 1);
+  const r = montar({ papel: 'reserva', rotas: antiga }); r.robo.iniciar(); await r.avancar(5 * MINUTO);
+  assert.equal(r.sockets.length, 0);
+  await p.robo.encerrar(); await r.robo.encerrar();
+});
+
+test('PC que dormiu não grava a conexão velha por cima da que a reserva guardou', async () => {
+  for (const resposta of [false, true]) { // reserva ainda usando, ou já soltou
+    const v = { vez: true };
+    const t = montar({ rotas: vez(v) });
+    t.robo.iniciar(); await t.avancar(1000);
+    t.estado.creds.account = {}; t.estado.creds.me = { id: 'x' };
+    fs.writeFileSync(path.join(t.robo.PASTA, 'creds.json'), CREDS);
+    t.abre(); await t.flush();
+    const real = t.relogio.agora; t.relogio.agora = () => real() + 10 * MINUTO; // acordou 10 min depois
+    v.vez = resposta; await t.robo.verVez(); await t.flush();
+    assert.equal(t.sockets[0].ended, true);
+    assert.equal(t.puts.length, 0);
+    assert.equal(t.sockets.length, resposta ? 2 : 1); // com a vez, reabre pela cópia guardada
+    await t.robo.encerrar();
+  }
 });

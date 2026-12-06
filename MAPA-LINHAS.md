@@ -1,6 +1,6 @@
 # Mapa de linhas do código (gerado por ferramentas/mapa.mjs, não edite à mão)
 
-Gerado em 04/12/2026, 09:20:06. Procure aqui com Grep e leia só as linhas indicadas.
+Gerado em 06/12/2026, 17:57:40. Procure aqui com Grep e leia só as linhas indicadas.
 Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 
 ## index.html (14115 linhas)
@@ -883,87 +883,93 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 
 (sem itens)
 
-## robo-whatsapp/nucleo.js (841 linhas)
+## robo-whatsapp/nucleo.js (894 linhas)
 
-26: mascarar()
-29: numeroBR()
-35: chaveTel()
-42: empacotar()
-52: credsValido()
-57: abrirPacote()
-71: abrirConteudo()
-81: textoDe()
-90: contatoOculto()
-93: novoIdRobo()
-94: ehDoRobo()
-97: numeroDoJid()
-99: soBrasil()
-103: separarPix()
-110: criarRobo()
-113: hora()
-114: log()
-124: pareado()
-125: limparLocal()
-127: motoraBruto()
-138: motora()
-144: avisarErroPareamento()
-146: *conexão guardada no Supabase*
-147: existeGuardada()
-148: restaurar()
-182: guardar()
-210: agendarBackup()
-216: *conexão com o WhatsApp*
-217: agendarAbrir()
-222: backoff()
-227: falhaAoAbrir()
-229: soltarSocket()
-236: abrir()
-267: *conversa que já existia (pedido do dono, 04/11/2026)*
-271: aoHistorico()
-279: conversaAntiga()
-291: aoMudar()
-320: esquecerConexao()
-326: aoCair()
-342: reabrirQr()
-367: *conectar pelo número*
-368: verificarPareamento()
-409: *quem pode receber (pedido do dono, 04/12/2026)*
-413: listaPermitidos()
-421: pode()
-426: *fila de envio*
-431: mandar()
-444: conteudoDe()
-452: mandarCodigoPix()
-460: enviar()
-479: enviarCopias()
-503: marcarEnviada()
-510: verReinicio()
-521: sinalDeVida()
-534: ciclo()
-569: *mensagens recebidas (comprovante de motorista e resposta do dono)*
-575: aoReceber()
-583: telefoneDe()
-592: avisarArquivoSemNumero()
-599: comRepeticao()
-607: responder()
-612: tratarRecebida()
-677: *atendimento de número desconhecido (saudação, aviso à Dara e conversa intermediada)*
-679: destino()
-687: encaminhar()
-692: ouvirDono()
-704: entregarAtendimento()
-729: pessoaRespondeu()
-742: chamarDara()
-767: cicloAtendimento()
-772: receberArquivo()
-791: *página do QR*
-792: pagina()
-806: *laços*
-807: repetir()
-814: iniciar()
-825: encerrar()
+27: mascarar()
+30: numeroBR()
+36: chaveTel()
+43: empacotar()
+53: credsValido()
+58: abrirPacote()
+72: abrirConteudo()
+82: textoDe()
+91: contatoOculto()
+94: novoIdRobo()
+95: ehDoRobo()
+98: numeroDoJid()
+100: soBrasil()
+104: separarPix()
+111: criarRobo()
+114: hora()
+115: log()
+126: temVez()
+129: pareado()
+130: limparLocal()
+132: motoraBruto()
+143: motora()
+149: avisarErroPareamento()
+151: *conexão guardada no Supabase*
+152: existeGuardada()
+153: restaurar()
+187: guardar()
+215: agendarBackup()
+221: *conexão com o WhatsApp*
+222: agendarAbrir()
+227: backoff()
+232: falhaAoAbrir()
+234: soltarSocket()
+241: abrir()
+272: *conversa que já existia (pedido do dono, 04/11/2026)*
+276: aoHistorico()
+284: conversaAntiga()
+296: aoMudar()
+325: esquecerConexao()
+331: aoCair()
+347: reabrirQr()
+372: *conectar pelo número*
+373: verificarPareamento()
+414: *quem pode receber (pedido do dono, 04/12/2026)*
+418: listaPermitidos()
+426: pode()
+431: *fila de envio*
+436: mandar()
+449: conteudoDe()
+457: mandarCodigoPix()
+465: enviar()
+484: enviarCopias()
+508: marcarEnviada()
+515: verReinicio()
+526: sinalDeVida()
+539: ciclo()
+574: *mensagens recebidas (comprovante de motorista e resposta do dono)*
+580: aoReceber()
+588: telefoneDe()
+597: avisarArquivoSemNumero()
+604: comRepeticao()
+612: responder()
+617: tratarRecebida()
+682: *atendimento de número desconhecido (saudação, aviso à Dara e conversa intermediada)*
+684: destino()
+692: encaminhar()
+697: ouvirDono()
+709: entregarAtendimento()
+734: pessoaRespondeu()
+747: chamarDara()
+772: cicloAtendimento()
+777: receberArquivo()
+796: *página do QR*
+797: pagina()
+811: *principal e reserva*
+812: assumir()
+820: soltar()
+829: pedirVez()
+834: verVez()
+859: *laços*
+860: repetir()
+867: iniciar()
+878: encerrar()
 
-## robo-whatsapp/robo.js (28 linhas)
+## robo-whatsapp/robo.js (32 linhas)
 
 (sem itens)
 
@@ -1121,42 +1127,42 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 418: fala()
 435: mp3()
 
-## supabase/functions/motora-lembretes/index.ts (367 linhas)
+## supabase/functions/motora-lembretes/index.ts (369 linhas)
 
-15: serviceKey()
-21: json()
-22: brl()
-28: cauParcela()
-37: ajusteVale()
-40: tirarAjustes()
-46: secret()
-51: hojeBR()
-52: diaBR()
-53: proximoDia()
-60: previsao()
-74: formaAuto()
-76: avisoDono()
-101: avisoMotorista()
-124: r2()
-125: atrasoDataBR()
-130: atrasoPrazoUtil()
-137: calcEncargosAtraso()
-155: ehLinhaEncargo()
-158: emAberto()
-181: avisoAtraso()
-204: **4) PIX AUTOMÁTICO DO MOTORA**
-206: crc16()
-211: campo()
-212: txtPix()
-213: codigoPix()
-220: chaveNormal()
-227: proximaParcela()
-235: pixAutomatico()
-242: *valores (mesma regra do Novo Pix e do Asaas)*
-269: *atualiza o motorista (o banco cria o histórico e a data de pagamento sozinho)*
-290: pixAutoTodos()
-314: enviar()
-323: lembrar()
+17: serviceKey()
+23: json()
+24: brl()
+30: cauParcela()
+39: ajusteVale()
+42: tirarAjustes()
+48: secret()
+53: hojeBR()
+54: diaBR()
+55: proximoDia()
+62: previsao()
+76: formaAuto()
+78: avisoDono()
+103: avisoMotorista()
+126: r2()
+127: atrasoDataBR()
+132: atrasoPrazoUtil()
+139: calcEncargosAtraso()
+157: ehLinhaEncargo()
+160: emAberto()
+183: avisoAtraso()
+206: **4) PIX AUTOMÁTICO DO MOTORA**
+208: crc16()
+213: campo()
+214: txtPix()
+215: codigoPix()
+222: chaveNormal()
+229: proximaParcela()
+237: pixAutomatico()
+244: *valores (mesma regra do Novo Pix e do Asaas)*
+271: *atualiza o motorista (o banco cria o histórico e a data de pagamento sozinho)*
+292: pixAutoTodos()
+316: enviar()
+325: lembrar()
 
 ## supabase/functions/motora-ler-veiculos/gemini.ts (49 linhas)
 
@@ -1174,58 +1180,58 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 
 6: modelosGemini()
 
-## supabase/functions/motora-push/index.ts (446 linhas)
+## supabase/functions/motora-push/index.ts (461 linhas)
 
-13: serviceKey()
-24: json()
-26: secret()
-32: vapid()
-46: copiaWhatsAppDono()
-56: sendTo()
-76: masterIds()
-81: fmtDue()
-85: fmtDia()
-88: safeUrl()
-90: **ÁREA IA (mensagens de WhatsApp)**
-91: brl()
-93: pixKey()
-100: setting()
-104: iaAtiva()
-106: roboFuncionando()
-112: baseMessage()
-116: textoNovoPix()
-123: regrasDono()
-128: lerMensagem()
-137: iaEscreve()
-154: iaReescreveTodos()
-168: motoristasDoAviso()
-174: reciboDados()
-199: gerarPdfRecibo()
-203: limpa()
-223: queueWhatsApp()
-250: norm()
-273: **fim da Área IA**
-279: textoBoasVindas()
-303: sendToDriver()
-316: type "public_key"
-325: type "sunday"
-333: type "recibo_teste"
-337: type "master_alert"
-341: type "driver_alert"
-353: type "test"
-361: type "aprovar_msg"
-372: type "todos_rascunho"
-380: type "todos_enviar"
-390: type "new_pix"
-402: type "boas_vindas"
-417: type "cobranca"
+14: serviceKey()
+25: json()
+27: secret()
+33: vapid()
+47: copiaWhatsAppDono()
+57: sendTo()
+77: masterIds()
+82: fmtDue()
+86: fmtDia()
+89: safeUrl()
+91: **ÁREA IA (mensagens de WhatsApp)**
+92: brl()
+94: pixKey()
+101: setting()
+105: iaAtiva()
+107: roboFuncionando()
+113: baseMessage()
+117: textoNovoPix()
+124: regrasDono()
+129: lerMensagem()
+138: iaEscreve()
+155: iaReescreveTodos()
+169: motoristasDoAviso()
+175: reciboDados()
+210: gerarPdfRecibo()
+215: limpa()
+235: queueWhatsApp()
+264: norm()
+288: **fim da Área IA**
+294: textoBoasVindas()
+318: sendToDriver()
+331: type "public_key"
+340: type "sunday"
+348: type "recibo_teste"
+352: type "master_alert"
+356: type "driver_alert"
+368: type "test"
+376: type "aprovar_msg"
+387: type "todos_rascunho"
+395: type "todos_enviar"
+405: type "new_pix"
+417: type "boas_vindas"
+432: type "cobranca"
 
 ## supabase/functions/motora-qr-asaas/index.ts (28 linhas)
 
 5: serviceKey()
 11: json()
 
-## supabase/functions/motora-robo/comandos.ts (226 linhas)
+## supabase/functions/motora-robo/comandos.ts (235 linhas)
 
 3: chaveFone()
 10: chaveContato()
@@ -1259,51 +1265,54 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 201: lerNivel()
 210: textoDaraMotorista()
 216: escolherConversa()
+230: decidirVez()
 
 ## supabase/functions/motora-robo/gemini.ts (49 linhas)
 
 6: modelosGemini()
 
-## supabase/functions/motora-robo/index.ts (464 linhas)
+## supabase/functions/motora-robo/index.ts (478 linhas)
 
-15: serviceKey()
-21: json()
-24: secret()
-29: ehDono()
-34: motoristaDoFone()
-43: nivelDaMensagem()
-56: resumoDe()
-67: respostaCliente()
-80: aceita()
-86: falaCliente()
-92: avisoDara()
-96: aceita()
-112: acao "permitidos"
-121: acao "pendentes"
-132: conta()
-159: acao "freio"
-169: acao "enviada"
-175: acao "falhou"
-187: *mensagens RECEBIDAS: só valem com o envio automático ligado*
-190: *número desconhecido: saúda, em 3 min sem resposta chama a Dara e intermedia a conversa*
-192: rotulo()
-193: acao "atendimento"
-323: acao "audio_dono"
-328: acao "locadora_respondeu"
-334: acao "atendimento_fila"
-350: acao "atendimento_ok"
-359: acao "atendimento_falhou"
-364: acao "mensagem"
-388: acao "comprovante_url"
-407: acao "comprovante_salvar"
-417: acao "comprovante_sem_numero"
-422: acao "qr"
-429: acao "parear_ver"
-433: acao "parear_codigo"
-440: acao "sessao_existe"
-444: acao "sessao_enviar"
-449: acao "sessao_baixar"
-454: acao "sessao_apagar"
+16: serviceKey()
+22: json()
+25: secret()
+30: ehDono()
+35: motoristaDoFone()
+44: nivelDaMensagem()
+57: resumoDe()
+68: respostaCliente()
+81: aceita()
+87: falaCliente()
+93: avisoDara()
+97: aceita()
+113: acao "permitidos"
+123: acao "vez"
+127: sinal()
+135: acao "pendentes"
+146: conta()
+173: acao "freio"
+183: acao "enviada"
+189: acao "falhou"
+201: *mensagens RECEBIDAS: só valem com o envio automático ligado*
+204: *número desconhecido: saúda, em 3 min sem resposta chama a Dara e intermedia a conversa*
+206: rotulo()
+207: acao "atendimento"
+337: acao "audio_dono"
+342: acao "locadora_respondeu"
+348: acao "atendimento_fila"
+364: acao "atendimento_ok"
+373: acao "atendimento_falhou"
+378: acao "mensagem"
+402: acao "comprovante_url"
+421: acao "comprovante_salvar"
+431: acao "comprovante_sem_numero"
+436: acao "qr"
+443: acao "parear_ver"
+447: acao "parear_codigo"
+454: acao "sessao_existe"
+458: acao "sessao_enviar"
+463: acao "sessao_baixar"
+468: acao "sessao_apagar"
 
 ## supabase/functions/motora-sync/index.ts (573 linhas)
 
@@ -1419,3 +1428,5 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 - supabase/2026-11-25-remover-whatsapp-api.sql: REMOVER O WHATSAPP OFICIAL (API da Meta) (25/11/2026, pedido do dono: "remova tudo sobre a api da meta").
 - supabase/2026-11-25-tirar-encargos.sql: TIRAR MULTA E JUROS PELO APP (25/11/2026, pedido do dono; antes foi feito à mão para o Soyer). Já aplicado no Supabase.
 - supabase/2026-11-25-whatsapp-locadora.sql: WHATSAPP DA LOCADORA (25/11/2026, pedido do dono). Já aplicado no Supabase.
+- supabase/2026-12-04-segura-hoje.sql: Pedido do dono (04/12/2026), JÁ APLICADO: hoje, motorista que já recebeu mensagem não recebe outra.
+- supabase/2026-12-05-lembrete-12h-app-19h-whatsapp.sql: Pedido do dono (05/12/2026): no dia do pagamento, 12h = só notificação do app; 19h = só WhatsApp, começando com "LEMBRETE".

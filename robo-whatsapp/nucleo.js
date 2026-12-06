@@ -8,6 +8,7 @@ import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 
 const URL_ROBO = 'https://epswrtcwszhbapaxdpzz.supabase.co/functions/v1/motora-robo';
+const VALIDADE_VEZ = 2 * 60 * 1000; // sem confirmar a vez por 2 min o robô para (a reserva só assume com 3 min)
 // proteção contra bloqueio (04/11/2026, depois da restrição da Meta): de 1 a 3 min, tempo variado, entre um envio e o próximo
 const ESPERA_ENTRE_MENSAGENS = [60000, 180000];
 const LIMITE_POR_HORA = 20; // o servidor ainda limita mais nos 2 primeiros dias depois de religar (aquecimento)
@@ -107,7 +108,7 @@ export function separarPix(texto) {
   return { texto: resto, codigo: m[0] };
 }
 
-export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn = (...a) => fetch(...a), pastaBase, relogio = relogioReal, aleatorio = Math.random, log: logExterno, aoReiniciar = null }) {
+export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, papel = 'principal', fetchFn = (...a) => fetch(...a), pastaBase, relogio = relogioReal, aleatorio = Math.random, log: logExterno, aoReiniciar = null }) {
   const BASE = pastaBase || path.join(os.tmpdir(), 'motora-robo'); // no Hostless só a pasta temporária aceita gravar
   const PASTA = path.join(BASE, 'sessao');
   const hora = () => new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
@@ -119,6 +120,10 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
   let tentativas = 0, timerAbrir = null, timerBackup = null, timerEstavel = null, ultimoBackup = 0, servidor = null;
   let usou515 = false, primeiroQrEm = 0, reabertoPara = null, erroPareamento = null, versao = null;
   let desconectadoDesde = relogio.agora();
+  const reserva = papel === 'reserva';
+  // principal e reserva (06/12/2026): só quem tem "a vez" usa o WhatsApp. vezEm = último pedido que o MOTORA confirmou
+  let parado = reserva, vezEm = null, turno = 0;
+  const temVez = () => !parado && (vezEm === null || relogio.agora() - vezEm < VALIDADE_VEZ);
   const enviadasNaHora = [], falhas = {}, jaEnviadas = new Set(), avisadas = new Set();
 
   const pareado = () => !!(creds && creds.account && creds.me && creds.me.id);
@@ -147,7 +152,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
   const existeGuardada = async () => !!(await motora('sessao_existe')).existe;
   async function restaurar() {
     limparLocal();
-    for (let i = 0; !encerrado; i++) {
+    for (let i = 0, meu = turno; !encerrado && meu === turno; i++) {
       try {
         const { status, corpo } = await motoraBruto('sessao_baixar');
         if (status >= 500) throw new Error('MOTORA respondeu ' + status);
@@ -210,7 +215,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
   function agendarBackup() {
     if (timerBackup !== null || !pareado() || encerrado) return;
     const falta = Math.max(MIN, ultimoBackup + 5 * MIN - relogio.agora());
-    timerBackup = relogio.setTimeout(() => { timerBackup = null; guardar(); }, falta);
+    timerBackup = relogio.setTimeout(() => { timerBackup = null; if (temVez()) guardar(); }, falta);
   }
 
   // ---------- conexão com o WhatsApp ----------
@@ -234,7 +239,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
   }
 
   async function abrir() {
-    if (encerrado) return;
+    if (encerrado || parado) return;
     soltarSocket();
     viuQr = false;
     const { state, saveCreds } = await baileys.useMultiFileAuthState(PASTA);
@@ -244,7 +249,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
       relogio.dormir(10000).then(() => null),
     ]);
     if (v && !versao) { versao = v; log('Versão do WhatsApp:', (v.version || []).join('.'), v.isLatest ? '(última)' : '(embutida)'); }
-    if (encerrado) return;
+    if (encerrado || parado) return;
     const s = baileys.makeWASocket({
       ...(v && v.version ? { version: v.version } : {}),
       auth: { creds: state.creds, keys: baileys.makeCacheableSignalKeyStore(state.keys, logger) },
@@ -366,7 +371,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
 
   // ---------- conectar pelo número ----------
   async function verificarPareamento() {
-    if (encerrado || conectado || verificando) return;
+    if (encerrado || !temVez() || conectado || verificando) return;
     verificando = true;
     try {
       let pedir;
@@ -519,7 +524,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
 
   // sem WhatsApp há mais de 10 min: avisa o dono uma vez por mensagem (ela segue no botão Enviar da Área IA)
   async function sinalDeVida() {
-    if (conectado) return;
+    if (conectado || !temVez()) return;
     const resp = await motora('pendentes');
     if (verReinicio(resp)) return;
     if (desconectadoDesde === null || relogio.agora() - desconectadoDesde < 10 * MIN) return;
@@ -532,13 +537,13 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
   }
 
   async function ciclo() {
-    if (!conectado || !sock) return;
+    if (!temVez() || !conectado || !sock) return;
     let resp;
     try { resp = await motora('pendentes'); } catch (e) { log('Sem conexão com o MOTORA:', e.message); return; }
     if (verReinicio(resp)) return;
     if (!resp.ativo || !resp.mensagens || !resp.mensagens.length) return;
     for (const m of resp.mensagens) {
-      if (!conectado || !sock) return; // caiu no meio: a mensagem fica para a próxima rodada, sem contar falha
+      if (!temVez() || !conectado || !sock) return; // caiu no meio: a mensagem fica para a próxima rodada, sem contar falha
       if (jaEnviadas.has(m.id)) { await marcarEnviada(m.id); continue; }
       if ((falhas[m.id] || 0) >= 3) continue;
       while (enviadasNaHora.length && relogio.agora() - enviadasNaHora[0] > 60 * MIN) enviadasNaHora.shift();
@@ -740,7 +745,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
   }
   // passados 3 min sem resposta da locadora, chama a Dara. Roda na mesma fila das recebidas, para nada se cruzar
   async function chamarDara() {
-    if (!conectado || !sock) return;
+    if (!temVez() || !conectado || !sock) return;
     const { chamadas } = await motora('atendimento_fila'); // também é o sinal de vida do robô (robo_vivo)
     if (!LER_RECEBIDAS) return; // não responde ninguém (pedido do dono, 04/12/2026)
     for (const l of chamadas || []) {
@@ -803,6 +808,54 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     res.end('Robô do MOTORA: ' + situacao);
   }
 
+  // ---------- principal e reserva ----------
+  async function assumir() {
+    parado = false;
+    const meu = ++turno;
+    desconectadoDesde = relogio.agora();
+    await restaurar(); // sempre a cópia guardada: o outro robô pode ter usado a conexão
+    if (meu === turno) await abrir().catch(falhaAoAbrir);
+  }
+
+  async function soltar(guardarAntes) {
+    parado = true; turno++; conectado = false; pareando = false; qrAtual = null; situacao = 'em espera';
+    for (const t of [timerAbrir, timerBackup, timerEstavel]) if (t !== null) relogio.clearTimeout(t);
+    timerAbrir = timerBackup = timerEstavel = null;
+    soltarSocket();
+    if (guardarAntes) await guardar();
+    creds = null; // nada mais é gravado por cima do que o outro robô guardar
+  }
+
+  const pedirVez = () => Promise.race([
+    motoraBruto('vez', { papel, ligado: !parado }),
+    relogio.dormir(15000).then(() => { throw new Error('demorou demais'); }),
+  ]);
+
+  async function verVez() {
+    if (encerrado) return;
+    // passou do prazo (PC dormiu ou ficou sem rede): o outro robô pode ter usado a conexão, então larga sem gravar
+    if (!parado && !temVez()) { log('Mais de 2 minutos sem confirmar a vez: soltando o WhatsApp.'); await soltar(false); }
+    const pedidoEm = relogio.agora();
+    let r;
+    try {
+      r = await pedirVez();
+      if (r.status >= 500) throw new Error('MOTORA respondeu ' + r.status);
+    } catch (e) {
+      log('Sem conexão com o MOTORA:', e.message);
+      return;
+    }
+    // função antiga no servidor (sem a ação "vez"): o principal segue como sempre e a reserva não faz nada
+    const vez = r.status >= 400 ? !reserva : !!r.corpo.vez;
+    if (vez) {
+      vezEm = pedidoEm;
+      if (parado) { log(reserva ? 'O robô principal está sem sinal: a reserva assumiu.' : 'Ligando o WhatsApp.'); assumir().catch(falhaAoAbrir); }
+    } else if (!parado) {
+      log(reserva ? 'O robô principal voltou: a reserva parou.' : 'A reserva está usando o WhatsApp: esperando ela soltar.');
+      await soltar(true);
+      await pedirVez().catch(() => {}); // avisa que já soltou
+    }
+  }
+
   // ---------- laços ----------
   async function repetir(ms, f) {
     while (!encerrado) {
@@ -816,14 +869,14 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     repetir(5000, verificarPareamento);
     // sinal de vida mesmo antes de conectar (o app mostra se o robô está ligado)
     repetir(MIN, sinalDeVida);
-    await restaurar();
-    await abrir().catch(falhaAoAbrir);
+    parado = true; // só conecta quando o MOTORA disser que é a vez deste robô
+    repetir(30000, verVez);
     repetir(30000, ciclo);
     repetir(20000, cicloAtendimento);
   }
 
   async function encerrar() {
-    if (pareado()) await guardar();
+    if (pareado() && temVez()) await guardar();
     encerrado = true;
     if (timerAbrir !== null) relogio.clearTimeout(timerAbrir);
     if (timerBackup !== null) relogio.clearTimeout(timerBackup);
@@ -833,7 +886,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
   }
 
   return {
-    iniciar, encerrar, ciclo, conteudoDe, aoReceber, cicloAtendimento, verificarPareamento, sinalDeVida, guardar, restaurar, abrir,
+    iniciar, encerrar, verVez, ciclo, conteudoDe, aoReceber, cicloAtendimento, verificarPareamento, sinalDeVida, guardar, restaurar, abrir,
     get situacao() { return situacao; }, get conectado() { return conectado; }, get pareando() { return pareando; },
     get socket() { return sock; }, get senhaPagina() { return SENHA_PAGINA; }, get servidor() { return servidor; }, PASTA,
   };
