@@ -785,6 +785,39 @@ test('dono: mensagem do dono depois da do robô é respondida', async () => {
   { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
   assert.deepEqual(t.sockets[0].enviadas, [[DONO, '🤖 Resposta']]);
 });
+// o número da locadora é o do dono: ele escreve na conversa "comigo mesmo" e o WhatsApp marca como enviada por ele (fromMe)
+const souEu = (t) => { t.sockets[0].user = { id: '5562992661879:7@s.whatsapp.net', lid: '777888999:7@lid' }; };
+const minha = (txt, id, jid = DONO) => ({ key: { id, remoteJid: jid, fromMe: true }, messageTimestamp: agoraSeg(), message: { conversation: txt } });
+test('dono: mensagem para mim mesmo (mesmo número da locadora) é respondida na mesma conversa', async () => {
+  const t = await ligado({ permitidos: comDono, atendimento: (r, b) => r(200, { tratado: true, resposta: 'Resposta para: ' + b.texto }) });
+  souEu(t);
+  await receber(t, minha('quanto recebi hoje?', 'EU1'));
+  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
+  assert.deepEqual(acoes(t, 'atendimento').map((a) => a.texto), ['quanto recebi hoje?']);
+  assert.deepEqual(t.sockets[0].enviadas, [[DONO, '🤖 Resposta para: quanto recebi hoje?']]);
+});
+test('dono: conversa comigo mesmo pelo endereço escondido (@lid) também é respondida', async () => {
+  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'Oi' }) });
+  souEu(t);
+  await receber(t, minha('oi', 'EU2', '777888999@lid'));
+  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
+  assert.deepEqual(t.sockets[0].enviadas, [[DONO, '🤖 Oi']]);
+});
+test('dono: o que o dono manda para motorista pelo número da locadora não é lido', async () => {
+  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'x' }) });
+  souEu(t);
+  await receber(t, minha('seu Pix vence hoje', 'EU3', FONE));
+  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
+  assert.equal(acoes(t, 'atendimento').length, 0);
+  assert.equal(t.sockets[0].enviadas.length, 0);
+});
+test('dono: resposta do robô na conversa comigo mesmo não é respondida de novo', async () => {
+  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'x' }) });
+  souEu(t);
+  await receber(t, minha('oi', 'EU4'), minha('🤖 resposta', '3EB04D4F5241CCCC'));
+  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
+  assert.equal(acoes(t, 'atendimento').length, 0);
+});
 test('dono: mensagem de motorista continua sem leitura, e sem saber quem é o dono nada é lido', async () => {
   const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'x' }) });
   await receber(t, texto('oi', 'M1', FONE));

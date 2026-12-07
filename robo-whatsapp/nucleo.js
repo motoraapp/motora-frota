@@ -593,9 +593,25 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, papel = '
   // minuto (conferirDono), responde essa última. Mensagem de motorista e de qualquer outro continua sem leitura.
   let ultimaDono = null;
   const segDe = (m) => { const ts = m && m.messageTimestamp; return Number(ts && ts.toNumber ? ts.toNumber() : ts) || 0; };
+  // o número da locadora é o do dono (06/12/2026): ele escreve na conversa "comigo mesmo", que o WhatsApp marca como
+  // enviada por ele. Só essa conversa vale; o que ele manda pelo número para motorista ou outros não é lido.
+  function conversaComigo(jid) {
+    const eu = (sock && sock.user) || (creds && creds.me) || null;
+    if (!eu) return null;
+    const meu = numeroDoJid(eu.id || ''), lid = eu.lid ? numeroDoJid(eu.lid) : null;
+    const n = numeroDoJid(jid);
+    return meu && ((jid.endsWith('@s.whatsapp.net') && n === meu) || (lid && jid.endsWith('@lid') && n === lid)) ? meu + '@s.whatsapp.net' : null;
+  }
   async function guardarDono(msg) {
+    const k0 = msg && msg.key, j0 = String((k0 && k0.remoteJid) || '');
+    if (k0 && k0.id && k0.fromMe && !ehDoRobo(k0.id)) {
+      const meuJid = conversaComigo(j0);
+      if (!meuJid) return; // o dono escrevendo para outra pessoa pelo número da locadora
+      msg = { ...msg, key: { ...k0, fromMe: false, remoteJid: meuJid } }; // vira mensagem do dono para o robô
+    }
     const key = msg && msg.key, jid = String((key && key.remoteJid) || '');
-    if (!key || !key.id || (key.fromMe && !ehDoRobo(key.id)) || (!jid.endsWith('@s.whatsapp.net') && !jid.endsWith('@lid'))) return;
+    if (!key || !key.id || (!jid.endsWith('@s.whatsapp.net') && !jid.endsWith('@lid'))) return;
+    if (key.fromMe && conversaComigo(jid)) { if (ultimaDono && segDe(msg) >= segDe(ultimaDono)) ultimaDono = null; return; } // resposta do robô para mim mesmo
     await listaPermitidos();
     const telefone = donoChave ? await telefoneDe(key) : null;
     if (!telefone || chaveTel(telefone) !== donoChave) return;
