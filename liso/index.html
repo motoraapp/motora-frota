@@ -93,8 +93,8 @@ ol.passos b { color: var(--text); }
 
   <!-- PRIMEIRO ACESSO: número do WhatsApp -->
   <section id="telaNumero" class="hidden">
-    <h1>Bem-vindo! 👋</h1>
-    <p class="muted">Antes de começar, diga qual é o WhatsApp onde você vai mandar seus ganhos e receber as respostas do robô.</p>
+    <h1 id="numTitulo">Bem-vindo! 👋</h1>
+    <p class="muted" id="numTexto">Antes de começar, diga qual é o WhatsApp onde você vai mandar seus ganhos e receber as respostas do robô.</p>
     <form class="card" id="formNumero">
       <label for="numWhats">Seu WhatsApp com DDD</label>
       <input id="numWhats" inputmode="tel" placeholder="(62) 99999-9999" autocomplete="tel">
@@ -233,8 +233,20 @@ async function abrirConta(u) {
   const { data, error } = await sb.from('liso_perfil').select('*').eq('user_id', u.id).maybeSingle();
   if (error) { toast(erroAmigavel(error), true); return; }
   perfil = data;
-  if (!perfil || !perfil.whatsapp) { $('numVoltar').classList.add('hidden'); tela('telaNumero'); return; }
+  const { data: r } = await sb.from('liso_robo').select('situacao').eq('user_id', u.id).maybeSingle();
+  if (precisaNumero(perfil, r)) { pedirNumero(r); return; }
   mostrarPainel();
+}
+// pedido da Dara (07/12/2026): primeiro acesso ou WhatsApp do robô desconectado = pergunta o número
+function precisaNumero(perfil, robo) { return !perfil || !perfil.whatsapp || !!(robo && robo.situacao === 'desconectado'); }
+function pedirNumero(robo) {
+  clearInterval(timerRobo);
+  const caiu = !!(perfil && perfil.whatsapp && robo && robo.situacao === 'desconectado');
+  $('numTitulo').textContent = caiu ? 'O WhatsApp do robô foi desconectado' : 'Bem-vindo! 👋';
+  $('numTexto').textContent = caiu ? 'Para ligar o robô de novo, diga qual WhatsApp você vai usar agora para mandar seus ganhos e receber as respostas.' : 'Antes de começar, diga qual é o WhatsApp onde você vai mandar seus ganhos e receber as respostas do robô.';
+  $('numWhats').value = caiu ? foneTxt(perfil.whatsapp) : '';
+  $('numVoltar').classList.add('hidden');
+  tela('telaNumero');
 }
 async function salvarNumero(e) {
   e.preventDefault();
@@ -252,7 +264,7 @@ async function salvarNumero(e) {
   } catch (err) { $('numErro').textContent = erroAmigavel(err); }
   finally { btn.disabled = false; }
 }
-function trocarNumero() { $('numWhats').value = foneTxt(perfil && perfil.whatsapp); $('numVoltar').classList.remove('hidden'); tela('telaNumero'); }
+function trocarNumero() { $('numTitulo').textContent = 'Trocar número'; $('numTexto').textContent = 'Diga qual WhatsApp você vai usar para mandar seus ganhos e receber as respostas do robô.'; $('numWhats').value = foneTxt(perfil && perfil.whatsapp); $('numVoltar').classList.remove('hidden'); tela('telaNumero'); }
 
 function mostrarPainel() {
   tela('telaPainel');
@@ -268,6 +280,7 @@ function mostrarPainel() {
 async function verRobo() {
   if (!user || document.hidden) return;
   const { data: r } = await sb.from('liso_robo').select('situacao, parear_codigo, parear_em, numero_conectado, visto_em').eq('user_id', user.id).maybeSingle();
+  if (precisaNumero(perfil, r)) { pedirNumero(r); return; } // desconectou com a página aberta
   const box = $('cardRobo');
   const ligado = r && r.visto_em && Date.now() - new Date(r.visto_em).getTime() < 2 * 60000;
   const num = foneTxt(perfil && perfil.whatsapp);
@@ -276,7 +289,7 @@ async function verRobo() {
     h += `<span class="pill off"><i class="fa-solid fa-power-off"></i> Robô desligado</span><p class="muted small">O robô roda no computador da Dara. Quando ele ligar, esta parte muda sozinha.</p>`;
   } else if (r.situacao === 'funcionando') {
     h += `<span class="pill ok"><i class="fa-solid fa-circle-check"></i> Funcionando no ${esc(foneTxt(r.numero_conectado) || num)}</span>
-      <p class="muted small">Abra a conversa com <b>você mesmo</b> no WhatsApp e mande, por exemplo: <b>uber 250</b>, <b>99 80</b>, <b>gasolina 100</b> ou <b>resumo</b>. O robô pergunta e só guarda depois do seu <b>SIM</b>.</p>`;
+      <p class="muted small">Abra a conversa com <b>você mesmo</b> no WhatsApp e mande, por exemplo: <b>uber 250</b>, <b>99 80</b>, <b>gasolina 100</b> ou <b>resumo</b>. O robô guarda na hora. Para apagar, mande <b>remover</b>: ele confirma antes.</p>`;
   } else if (r.parear_codigo) {
     h += `<span class="pill warn"><i class="fa-solid fa-link"></i> Falta conectar</span>
       <div class="codigo">${esc(r.parear_codigo.replace(/^(.{4})(.{4})$/, '$1-$2'))}</div>

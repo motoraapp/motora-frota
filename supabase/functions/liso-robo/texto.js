@@ -188,4 +188,10 @@ export function textoResumo(nome, ganhos, despesas) {
   return l.join('\n');
 }
 
+// pedido da Dara (07/12/2026): depois de "desconectado", o robô reabre e avisa "esperando o código" sozinho; isso não
+// apaga o "desconectado" (a página continua pedindo o número) até vir um código pedido pela página
+export function situacaoNova(atual, nova, temCodigo) {
+  return atual === 'desconectado' && nova === 'esperando o código' && !temCodigo ? 'desconectado' : nova;
+}
+
 export const AJUDA = 'Me manda assim:\n• *uber 250* ou *99 120* para ganho\n• *gasolina 80* ou *almoço 25* para despesa\n• Pode mandar vários juntos: _uber 250, 99 80, gasolina 100_\n• *resumo*, *resumo da semana* ou *resumo do mês* para ver quanto fez\n• *remover* apaga o último lançamento, ou _remover uber 250_\n\nTudo aparece no app: https://motoraapp.github.io/motora-frota/liso/';

@@ -87,4 +87,24 @@ assert.ok(t.textoResumo('ontem', [], []).startsWith('*Resumo de ontem*'));
 const todas = [t.textoGuardado(sem), t.textoRemover({ ganhos: [{ app: 'Uber', amount: 1, earning_date: h }] }), t.AJUDA, t.avisoOntem('2026-12-06'), t.SEXTA, t.META_SEXTA, t.SABADO].join('\n');
 assert.doesNotMatch(todas, /\b(Mande|mande|diga|Responda|responda|lance)\b/);
 assert.doesNotMatch(todas, /\bq\b/); // "q" abreviado
+// pedido da Dara (07/12/2026): WhatsApp desconectado -> a página pergunta o número de novo, igual ao primeiro acesso
+// o robô reabre e manda "esperando o código" sozinho; isso não pode apagar o "desconectado" até ele pedir código novo
+assert.equal(t.situacaoNova('desconectado', 'esperando o código', false), 'desconectado');
+assert.equal(t.situacaoNova('desconectado', 'esperando o código', true), 'esperando o código'); // já veio com código
+assert.equal(t.situacaoNova('pedindo código', 'esperando o código', false), 'esperando o código');
+assert.equal(t.situacaoNova('desconectado', 'funcionando', false), 'funcionando');
+assert.equal(t.situacaoNova('funcionando', 'desconectado', false), 'desconectado');
+{
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('../../liso/index.html', import.meta.url), 'utf8');
+  const fonte = html.match(/function precisaNumero\([^)]*\) \{[^\n]*\}/);
+  assert.ok(fonte, 'liso/index.html precisa ter function precisaNumero numa linha');
+  const precisaNumero = new Function(`${fonte[0]}; return precisaNumero;`)();
+  assert.equal(precisaNumero(null, null), true); // primeiro acesso
+  assert.equal(precisaNumero({ whatsapp: '5562999998888' }, { situacao: 'desconectado' }), true);
+  assert.equal(precisaNumero({ whatsapp: '5562999998888' }, { situacao: 'funcionando' }), false);
+  assert.equal(precisaNumero({ whatsapp: '5562999998888' }, { situacao: 'esperando o código' }), false);
+  assert.equal(precisaNumero({ whatsapp: '5562999998888' }, null), false);
+  assert.doesNotMatch(html, /só guarda depois do seu/); // texto antigo: agora guarda direto
+}
 console.log('LISO: tudo certo.');

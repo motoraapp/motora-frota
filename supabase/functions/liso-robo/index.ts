@@ -6,7 +6,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { tentarGemini } from "./gemini.ts";
 import { Mp3Encoder } from "npm:@breezystack/lamejs@1.2.7";
 import { decodeBase64, encodeBase64 } from "jsr:@std/encoding@1/base64";
-import { comSaudacao, hojeBR, lerSemIA, limpar, textoGuardado, textoRemover, pedidoRemover, textoResumo, periodoDe, ehResumo, ehSim, ehNao, trocaApp, ehSexta, ontemDe, segundaDe, avisoOntem, fraseSabado, AJUDA, APPS, TIPOS } from "./texto.js";
+import { comSaudacao, hojeBR, lerSemIA, limpar, textoGuardado, textoRemover, pedidoRemover, textoResumo, periodoDe, ehResumo, ehSim, ehNao, trocaApp, ehSexta, ontemDe, segundaDe, avisoOntem, fraseSabado, situacaoNova, AJUDA, APPS, TIPOS } from "./texto.js";
 
 function serviceKey() {
   const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -205,7 +205,7 @@ Deno.serve(async (req) => {
       return json({ whatsapp: p?.whatsapp || null, parear_em: robo.parear_em });
     }
     if (b.acao === "situacao") {
-      const up: Any = { visto_em: new Date().toISOString(), situacao: String(b.situacao || "").slice(0, 80) };
+      const up: Any = { visto_em: new Date().toISOString(), situacao: situacaoNova(robo.situacao, String(b.situacao || "").slice(0, 80), !!b.codigo) };
       if ("codigo" in b) up.parear_codigo = b.codigo ? String(b.codigo).slice(0, 16) : null;
       if ("numero" in b) up.numero_conectado = b.numero ? String(b.numero).replace(/\D/g, "").slice(0, 15) : null;
       await admin.from("liso_robo").update(up).eq("user_id", robo.user_id);
