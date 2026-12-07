@@ -67,4 +67,10 @@ assert.equal(t.PERGUNTA_SEXTA, 'Vai trabalhar amanhã ou vai viajar com o dinhei
 assert.equal(t.META_SEXTA, 'Não bateu meta, vai ter que rala amanhã seu quebrado!!');
 assert.ok(t.comSaudacao('corpo', sexta, () => 0, 2000).endsWith(t.PERGUNTA_SEXTA)); // bateu: sem a bronca
 assert.ok(!t.comSaudacao('corpo', new Date('2026-12-07T15:00:00Z'), () => 0, 0).includes(t.PERGUNTA_SEXTA)); // segunda: nada disso
+// pedido da Dara (07/12/2026, 4ª): ganho informado no sábado termina com a frase do sábado
+assert.equal(t.SABADO, 'Liso tem que trabalhar no Sábado mesmo!!');
+assert.equal(t.fraseSabado(new Date('2026-12-12T15:00:00Z')), t.SABADO); // sábado
+assert.equal(t.fraseSabado(new Date('2026-12-12T02:30:00Z')), ''); // sexta 23:30 em Brasília
+assert.equal(t.fraseSabado(new Date('2026-12-13T02:30:00Z')), t.SABADO); // sábado 23:30 em Brasília
+assert.equal(t.fraseSabado(new Date('2026-12-07T15:00:00Z')), ''); // segunda
 console.log('LISO: tudo certo.');

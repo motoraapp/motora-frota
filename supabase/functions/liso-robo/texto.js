@@ -22,6 +22,11 @@ export const dataOk = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s ?? ''));
 export const PERGUNTA_SEXTA = 'Vai trabalhar amanhã ou vai viajar com o dinheiro da Ana?';
 export const META_SEXTA = 'Não bateu meta, vai ter que rala amanhã seu quebrado!!';
 export const META_SEMANA = 2000;
+// pedido da Dara (07/12/2026): ganho informado no sábado (Brasília) termina com esta
+export const SABADO = 'Liso tem que trabalhar no Sábado mesmo!!';
+export function fraseSabado(agora = new Date()) {
+  return new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short' }).format(agora) === 'Sat' ? SABADO : '';
+}
 
 // monta a resposta: saudação + corpo + (sexta) frase da Ana, pergunta e meta (semana = ganhos de segunda até hoje)
 /** @param {string} corpo @param {Date} [agora] @param {() => number} [sorteio] @param {number | null} [semana] */

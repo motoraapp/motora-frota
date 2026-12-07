@@ -6,7 +6,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { tentarGemini } from "./gemini.ts";
 import { Mp3Encoder } from "npm:@breezystack/lamejs@1.2.7";
 import { decodeBase64, encodeBase64 } from "jsr:@std/encoding@1/base64";
-import { comSaudacao, hojeBR, lerSemIA, limpar, textoGuardado, textoRemover, pedidoRemover, textoResumo, periodoDe, ehResumo, ehSim, ehNao, trocaApp, ehSexta, ontemDe, segundaDe, avisoOntem, AJUDA, APPS, TIPOS } from "./texto.js";
+import { comSaudacao, hojeBR, lerSemIA, limpar, textoGuardado, textoRemover, pedidoRemover, textoResumo, periodoDe, ehResumo, ehSim, ehNao, trocaApp, ehSexta, ontemDe, segundaDe, avisoOntem, fraseSabado, AJUDA, APPS, TIPOS } from "./texto.js";
 
 function serviceKey() {
   const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -116,7 +116,8 @@ async function responder(robo: Any, texto: string) {
     ]);
     if (!og.error && !od.error && !og.count && !od.count) ontem = `\n\n${avisoOntem(dia)}`;
   }
-  return `${textoGuardado(lanc)}\n\n${await resumo(user, "hoje", "hoje", hoje)}${ontem}`;
+  const sabado = g.length && fraseSabado() ? `\n\n${fraseSabado()}` : "";
+  return `${textoGuardado(lanc)}\n\n${await resumo(user, "hoje", "hoje", hoje)}${ontem}${sabado}`;
 }
 
 // o que remover: o último lançado ({}), ou o mais recente que bate com aplicativo/tipo e valor
