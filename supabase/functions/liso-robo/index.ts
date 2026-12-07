@@ -6,7 +6,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { tentarGemini } from "./gemini.ts";
 import { Mp3Encoder } from "npm:@breezystack/lamejs@1.2.7";
 import { decodeBase64, encodeBase64 } from "jsr:@std/encoding@1/base64";
-import { comSaudacao, hojeBR, lerSemIA, limpar, textoGuardado, textoRemover, pedidoRemover, textoResumo, periodoDe, ehResumo, ehSim, ehNao, trocaApp, ehSexta, ontemDe, segundaDe, avisoOntem, cobraOntem, fraseSabado, situacaoNova, AJUDA, APPS, TIPOS } from "./texto.js";
+import { comSaudacao, hojeBR, lerSemIA, limpar, textoGuardado, textoRemover, pedidoRemover, textoResumo, periodoDe, ehResumo, ehSim, ehNao, trocaApp, ehSexta, ontemDe, segundaDe, avisoOntem, cobraOntem, fraseSabado, situacaoNova, VOZ, AJUDA, APPS, TIPOS } from "./texto.js";
 
 function serviceKey() {
   const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -146,7 +146,7 @@ async function transcreve(key: string, a: Any) {
 async function fala(key: string, texto: string) {
   const limpo = texto.replace(/🤖/g, "").replace(/[*_~`•]/g, "").replace(/https?:\S+/g, "o link do app").replace(/R\$\s?/g, "").trim();
   if (!limpo || limpo.length > 1500) return null;
-  const corpo = JSON.stringify({ contents: [{ parts: [{ text: `Leia em português do Brasil, em tom de amigo zoeiro e animado: ${limpo}` }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } } } });
+  const corpo = JSON.stringify({ contents: [{ parts: [{ text: `Leia em português do Brasil, em tom de amigo zoeiro e animado: ${limpo}` }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOZ } } } } });
   const inicio = Date.now();
   for (const modelo of ["gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts", "gemini-3.5-flash-preview-tts"]) {
     if (Date.now() - inicio > 40000) break;

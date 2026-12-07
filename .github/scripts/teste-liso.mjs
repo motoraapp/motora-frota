@@ -111,4 +111,11 @@ assert.equal(t.situacaoNova('funcionando', 'desconectado', false), 'desconectado
 assert.equal(t.cobraOntem('2026-12-07'), false); // segunda: ontem foi domingo
 assert.equal(t.cobraOntem('2026-12-08'), true); // terça
 assert.equal(t.cobraOntem('2026-12-13'), true); // domingo: cobra o sábado
+// pedido da Dara (07/12/2026): trocar a voz do robô (era a Puck)
+assert.equal(t.VOZ, 'Fenrir');
+{
+  const fs = await import('node:fs');
+  const fn = fs.readFileSync(new URL('../../supabase/functions/liso-robo/index.ts', import.meta.url), 'utf8');
+  assert.match(fn, /voiceName: VOZ/); // a função usa a voz daqui, não um nome escrito à mão
+}
 console.log('LISO: tudo certo.');
