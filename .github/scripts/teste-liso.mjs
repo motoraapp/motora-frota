@@ -17,8 +17,8 @@ for (let i = 0; i < t.SAUDACOES.length; i++) {
   assert.ok(r.startsWith(t.SAUDACOES[i] + '!'));
   assert.ok(!r.includes(t.SEXTA));
 }
-assert.ok(t.comSaudacao('corpo', new Date('2026-12-11T15:00:00Z')).endsWith(t.SEXTA)); // sexta
-assert.ok(t.comSaudacao('corpo', new Date('2026-12-12T02:30:00Z')).endsWith(t.SEXTA)); // sexta 23:30 em Brasília
+assert.ok(t.comSaudacao('corpo', new Date('2026-12-11T15:00:00Z')).includes(t.SEXTA)); // sexta
+assert.ok(t.comSaudacao('corpo', new Date('2026-12-12T02:30:00Z')).includes(t.SEXTA)); // sexta 23:30 em Brasília
 assert.ok(!t.comSaudacao('corpo', new Date('2026-12-12T03:30:00Z')).includes(t.SEXTA)); // sábado 00:30 em Brasília
 assert.ok(t.ehSim('SIM') && t.ehSim('sim!') && t.ehNao('não') && !t.ehSim('uber 250'));
 assert.deepEqual(t.periodoDe('resumo do mês', '2026-12-09'), { inicio: '2026-12-01', fim: '2026-12-09', nome: 'neste mês' });
@@ -33,6 +33,9 @@ assert.equal(t.trocaApp('foi 99'), '99');
 assert.equal(t.trocaApp('inDrive'), 'inDrive');
 assert.equal(t.trocaApp('uber 250'), null);
 assert.equal(t.trocaApp('sim'), null);
+assert.equal(t.trocaApp('uber 1'), null); // bug 07/12: lançamento pequeno virava troca de app
+assert.equal(t.trocaApp('99 80'), null);
+assert.equal(t.trocaApp('99'), '99');
 assert.deepEqual(t.aplicarApp(sem, '99').ganhos.map((g) => [g.app, g.padrao]), [['99', undefined], ['99', undefined]]);
 // pedido da Dara (07/12/2026, 2ª): ganho e despesa entram direto, sem SIM; remover pede confirmação
 const g1 = t.textoGuardado(sem);
@@ -50,4 +53,18 @@ assert.equal(t.pedidoRemover('gasolina 80'), null);
 const r1 = t.textoRemover({ ganhos: [{ app: 'Uber', amount: 250, earning_date: '2026-12-07' }], despesas: [] });
 assert.ok(r1.includes('Vou remover') && r1.includes('Uber: R$') && r1.includes('*SIM*'));
 assert.ok(t.AJUDA.includes('remover'));
+// pedido da Dara (07/12/2026, 3ª): aviso de ontem sem lançamento; na sexta, pergunta e meta de R$ 2.000 (seg a sex)
+assert.equal(t.ontemDe('2026-12-07'), '2026-12-06');
+assert.equal(t.ontemDe('2026-12-01'), '2026-11-30');
+assert.equal(t.segundaDe('2026-12-11'), '2026-12-07'); // sexta -> segunda
+assert.equal(t.segundaDe('2026-12-07'), '2026-12-07');
+assert.equal(t.segundaDe('2026-12-13'), '2026-12-07'); // domingo -> segunda da mesma semana
+assert.match(t.avisoOntem('2026-12-06'), /não informou os ganhos e as despesas de ontem \(06\/12\)/);
+const sexta = new Date('2026-12-11T15:00:00Z');
+const fimMeta = t.comSaudacao('corpo', sexta, () => 0, 1999.99);
+assert.ok(fimMeta.endsWith(`${t.SEXTA}\n\n${t.PERGUNTA_SEXTA}\n\n${t.META_SEXTA}`));
+assert.equal(t.PERGUNTA_SEXTA, 'Vai trabalhar amanhã ou vai viajar com o dinheiro da Ana?');
+assert.equal(t.META_SEXTA, 'Não bateu meta, vai ter que rala amanhã seu quebrado!!');
+assert.ok(t.comSaudacao('corpo', sexta, () => 0, 2000).endsWith(t.PERGUNTA_SEXTA)); // bateu: sem a bronca
+assert.ok(!t.comSaudacao('corpo', new Date('2026-12-07T15:00:00Z'), () => 0, 0).includes(t.PERGUNTA_SEXTA)); // segunda: nada disso
 console.log('LISO: tudo certo.');

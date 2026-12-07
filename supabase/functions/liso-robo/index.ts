@@ -6,7 +6,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { tentarGemini } from "./gemini.ts";
 import { Mp3Encoder } from "npm:@breezystack/lamejs@1.2.7";
 import { decodeBase64, encodeBase64 } from "jsr:@std/encoding@1/base64";
-import { comSaudacao, hojeBR, lerSemIA, limpar, textoGuardado, textoRemover, pedidoRemover, textoResumo, periodoDe, ehResumo, ehSim, ehNao, trocaApp, AJUDA, APPS, TIPOS } from "./texto.js";
+import { comSaudacao, hojeBR, lerSemIA, limpar, textoGuardado, textoRemover, pedidoRemover, textoResumo, periodoDe, ehResumo, ehSim, ehNao, trocaApp, ehSexta, ontemDe, segundaDe, avisoOntem, AJUDA, APPS, TIPOS } from "./texto.js";
 
 function serviceKey() {
   const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -106,7 +106,17 @@ async function responder(robo: Any, texto: string) {
   }
   if (d.length) { const { error } = await admin.from("liso_despesas").insert(d); if (error) throw error; }
   await guardarPend(ids.length ? { tipo: "app", ids } : null);
-  return `${textoGuardado(lanc)}\n\n${await resumo(user, "hoje", "hoje", hoje)}`;
+  // pedido da Dara (07/12/2026): depois do ganho, confere se ele lançou alguma coisa ontem
+  let ontem = "";
+  if (g.length) {
+    const dia = ontemDe(hoje);
+    const [og, od] = await Promise.all([
+      admin.from("liso_ganhos").select("id", { count: "exact", head: true }).eq("user_id", user).eq("earning_date", dia),
+      admin.from("liso_despesas").select("id", { count: "exact", head: true }).eq("user_id", user).eq("expense_date", dia),
+    ]);
+    if (!og.error && !od.error && !og.count && !od.count) ontem = `\n\n${avisoOntem(dia)}`;
+  }
+  return `${textoGuardado(lanc)}\n\n${await resumo(user, "hoje", "hoje", hoje)}${ontem}`;
 }
 
 // o que remover: o último lançado ({}), ou o mais recente que bate com aplicativo/tipo e valor
@@ -157,6 +167,14 @@ function mp3(pcm: Uint8Array) {
   for (const p of partes) { fim.set(p, n); n += p.length; }
   return encodeBase64(fim);
 }
+// saudação; na sexta, com a frase da Ana, a pergunta e a meta (ganhos de segunda até hoje contra R$ 2.000)
+async function saudar(user: string, corpo: string) {
+  if (!ehSexta()) return comSaudacao(corpo);
+  const hoje = hojeBR();
+  const { data, error } = await admin.from("liso_ganhos").select("amount").eq("user_id", user).gte("earning_date", segundaDe(hoje)).lte("earning_date", hoje);
+  return comSaudacao(corpo, new Date(), Math.random, error ? null : (data || []).reduce((a: number, x: Any) => a + Number(x.amount || 0), 0));
+}
+
 async function responderAudio(robo: Any, audio: Any) {
   const key = await secret("gemini_key");
   if (!key) return { resposta: comSaudacao("Não consegui ouvir o áudio agora. Escreve aí.") };
@@ -164,7 +182,7 @@ async function responderAudio(robo: Any, audio: Any) {
   const t = await transcreve(key, audio);
   if (t === null) return { resposta: comSaudacao("A IA está sobrecarregada e não consegui ouvir seu áudio. Nada foi guardado. Tenta de novo ou escreve.") };
   if (!t) return { resposta: comSaudacao("Não entendi o áudio. Fala de novo ou escreve.") };
-  const resposta = comSaudacao(await responder(robo, t));
+  const resposta = await saudar(robo.user_id, await responder(robo, t));
   const som = await fala(key, resposta);
   // o que precisa de SIM ou tem link vai também por escrito; sem som, vai só por escrito
   const escrever = !som || /\bSIM\b|https?:/.test(resposta);
@@ -195,7 +213,7 @@ Deno.serve(async (req) => {
     if (b.acao === "mensagem" && b.audio) return json(await responderAudio(robo, b.audio));
     if (b.acao === "mensagem") {
       const corpo = await responder(robo, String(b.texto || "").slice(0, 2000));
-      return json({ resposta: comSaudacao(corpo) });
+      return json({ resposta: await saudar(robo.user_id, corpo) });
     }
     return json({ erro: "ação desconhecida" }, 400);
   } catch (e) {

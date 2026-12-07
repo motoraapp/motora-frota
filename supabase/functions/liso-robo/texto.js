@@ -17,11 +17,24 @@ export const fmtDia = (d) => String(d || '').split('-').reverse().join('/');
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 export const dataOk = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s ?? ''));
 
-// monta a resposta: saudação + corpo + (sexta) frase da Ana
-export function comSaudacao(corpo, agora = new Date(), sorteio = Math.random) {
+// pedido da Dara (07/12/2026): na sexta, depois da frase da Ana, esta pergunta; e se os ganhos de segunda a sexta
+// não somam R$ 2.000, a bronca da meta
+export const PERGUNTA_SEXTA = 'Vai trabalhar amanhã ou vai viajar com o dinheiro da Ana?';
+export const META_SEXTA = 'Não bateu meta, vai ter que rala amanhã seu quebrado!!';
+export const META_SEMANA = 2000;
+
+// monta a resposta: saudação + corpo + (sexta) frase da Ana, pergunta e meta (semana = ganhos de segunda até hoje)
+/** @param {string} corpo @param {Date} [agora] @param {() => number} [sorteio] @param {number | null} [semana] */
+export function comSaudacao(corpo, agora = new Date(), sorteio = Math.random, semana = null) {
   const s = SAUDACOES[Math.floor(sorteio() * SAUDACOES.length) % SAUDACOES.length];
-  return `${s}! 🤖\n\n${String(corpo || '').trim()}${ehSexta(agora) ? `\n\n${SEXTA}` : ''}`;
+  const fim = ehSexta(agora) ? [SEXTA, PERGUNTA_SEXTA, ...(semana !== null && semana < META_SEMANA ? [META_SEXTA] : [])] : [];
+  return [`${s}! 🤖`, String(corpo || '').trim(), ...fim].join('\n\n');
 }
+
+const diaMais = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+export const ontemDe = (hoje) => diaMais(hoje, -1);
+export const segundaDe = (hoje) => diaMais(hoje, -((new Date(hoje + 'T12:00:00Z').getUTCDay() + 6) % 7));
+export const avisoOntem = (ontem) => `⚠️ Você não informou os ganhos e as despesas de ontem (${fmtDia(ontem).slice(0, 5)}). Manda aí, por exemplo: _uber 250 ontem_.`;
 
 // "1.234,56", "250", "R$ 80,5", "80.50" -> número
 export function valorDe(t) {
@@ -59,7 +72,7 @@ export function tipoDe(t) {
 // com lançamento esperando o SIM, "foi 99", "99", "indrive" troca o aplicativo dos ganhos que entraram como Uber
 export function trocaApp(t) {
   const n = norm(t).replace(/^(foi|era|e|na|no|pelo|pela|do|da)\s+/, '').replace(/^(na|no|pelo|pela)\s+/, '').replace(/[!.]/g, '').trim();
-  if (!n || /\d{3,}|,/.test(n) || n.split(/\s+/).length > 2) return null;
+  if (!n || /\d/.test(n.replace(/\b99\b/, '')) || /,/.test(n) || n.split(/\s+/).length > 2) return null; // com valor é lançamento
   return appDe(n) || (/^outro/.test(n) ? 'Outro' : null);
 }
 export function aplicarApp(p, app) {
