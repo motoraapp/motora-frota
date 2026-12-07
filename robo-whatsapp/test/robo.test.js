@@ -715,6 +715,87 @@ test('atendimento: valores de quem quer alugar', () => {
   assert.match(promptCliente([], ['oi']), /Nenhum carro disponível/);
 });
 
+// ---------- pedido do dono (06/12/2026): de minuto em minuto o robô confere a última mensagem do dono e responde ----------
+const DONO = '5562992661879@s.whatsapp.net';
+const comDono = (r) => r(200, { chaves: PERMITIDOS.map(chaveFone), dono: chaveFone('5562992661879') });
+test('dono: a última mensagem dele é respondida na conferência de 1 em 1 minuto', async () => {
+  const t = await ligado({ permitidos: comDono, atendimento: (r, b) => r(200, { tratado: true, resposta: 'Resposta para: ' + b.texto }) });
+  await receber(t, texto('quanto recebi hoje?', 'D1', DONO));
+  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
+  assert.deepEqual(acoes(t, 'atendimento').map((a) => a.texto), ['quanto recebi hoje?']);
+  assert.deepEqual(t.sockets[0].enviadas, [[DONO, '🤖 Resposta para: quanto recebi hoje?']]);
+});
+test('dono: várias mensagens no mesmo minuto, só a última é respondida, e uma vez só', async () => {
+  const t = await ligado({ permitidos: comDono, atendimento: (r, b) => r(200, { tratado: true, resposta: 'ok ' + b.texto }) });
+  await receber(t, texto('primeira', 'D1', DONO), texto('segunda', 'D2', DONO));
+  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
+  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
+  assert.deepEqual(acoes(t, 'atendimento').map((a) => a.texto), ['segunda']);
+  assert.equal(t.sockets[0].enviadas.length, 1);
+});
+test('dono: CONFIRMAR de comprovante também é respondido', async () => {
+  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: false }), mensagem: (r) => r(200, { resposta: '✅ Confirmado' }) });
+  await receber(t, texto('CONFIRMAR', 'D3', DONO));
+  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
+  assert.deepEqual(t.sockets[0].enviadas, [[DONO, '🤖 ✅ Confirmado']]);
+});
+test('dono: o laço de 1 minuto está ligado ao iniciar', async () => {
+  const t = montar({ rotas: { permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'Oi' }) } });
+  t.robo.iniciar(); await t.avancar(1000); t.abre(); await t.flush();
+  await receber(t, texto('oi', 'D4', DONO));
+  await t.avancar(70000);
+  assert.deepEqual(t.sockets.at(-1).enviadas, [[DONO, '🤖 Oi']]);
+  await t.robo.encerrar();
+});
+test('dono: toda mensagem do robô para o dono começa com 🤖; para motorista nada muda', async () => {
+  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'Resposta' }) });
+  const conteudos = []; t.sockets[0].sendMessage = async (j, c) => { conteudos.push([j, c]); };
+  await receber(t, texto('oi', 'D9', DONO));
+  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
+  t.st.pendentes = { ativo: true, mensagens: [
+    { id: 'a', nome: 'dono', telefones: ['62992661879'], texto: 'Comprovante', imagem_url: 'https://x/a.jpg' },
+    { id: 'b', nome: 'dono', telefones: ['62992661879'], texto: '🤖 Já marcado' },
+    { id: 'c', nome: 'Ygor', telefones: ['62911112222'], texto: 'Pix novo' },
+  ] };
+  { const p = t.robo.ciclo(); await t.avancar(800000); await p; }
+  assert.deepEqual(conteudos.map(([, c]) => c.text ?? c.caption), ['🤖 Resposta', '🤖 Comprovante', '🤖 Já marcado', 'Pix novo']);
+});
+test('dono: se a última mensagem da conversa é do robô, ele não responde', async () => {
+  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'x' }) });
+  const doRobo = { key: { id: '3EB04D4F5241AAAA', remoteJid: DONO, fromMe: true }, messageTimestamp: agoraSeg(), message: { conversation: 'aviso' } };
+  await receber(t, texto('oi', 'D6', DONO), doRobo);
+  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
+  assert.equal(acoes(t, 'atendimento').length, 0);
+  assert.equal(t.sockets[0].enviadas.length, 0);
+});
+test('dono: aviso da fila enviado ao dono depois da mensagem dele também conta como última do robô', async () => {
+  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'x' }) });
+  await receber(t, texto('oi', 'D7', DONO));
+  t.st.pendentes = { ativo: true, mensagens: [{ id: 'm', nome: 'dono', telefones: ['62992661879'], texto: 'Aviso' }] };
+  { const p = t.robo.ciclo(); await t.avancar(400000); await p; }
+  t.st.pendentes = { ativo: true, mensagens: [] };
+  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
+  assert.equal(acoes(t, 'atendimento').length, 0);
+  assert.deepEqual(t.sockets[0].enviadas.map((e) => e[1]), ['🤖 Aviso']);
+});
+test('dono: mensagem do dono depois da do robô é respondida', async () => {
+  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'Resposta' }) });
+  const doRobo = { key: { id: '3EB04D4F5241BBBB', remoteJid: DONO, fromMe: true }, messageTimestamp: agoraSeg() - 5, message: { conversation: 'aviso' } };
+  await receber(t, doRobo, texto('e agora?', 'D8', DONO));
+  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
+  assert.deepEqual(t.sockets[0].enviadas, [[DONO, '🤖 Resposta']]);
+});
+test('dono: mensagem de motorista continua sem leitura, e sem saber quem é o dono nada é lido', async () => {
+  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'x' }) });
+  await receber(t, texto('oi', 'M1', FONE));
+  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
+  const v = await ligado({ atendimento: (r) => r(200, { tratado: true, resposta: 'x' }) }); // função antiga, sem o campo "dono"
+  await receber(v, texto('oi', 'D5', DONO));
+  { const pd = v.robo.conferirDono(); await v.avancar(20000); await pd; }
+  assert.equal(acoes(t, 'atendimento').length + acoes(v, 'atendimento').length, 0);
+  assert.equal(t.sockets[0].enviadas.length + v.sockets[0].enviadas.length, 0);
+});
+
 // ---------- pedido do dono (04/12/2026): o robô só manda mensagem para motorista cadastrado e para o dono ----------
 const ESTRANHO = '5562966667777@s.whatsapp.net', DARA = '5562900000000';
 test('só motorista e dono: mensagem da fila para número de fora não sai', async () => {

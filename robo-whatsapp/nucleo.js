@@ -93,6 +93,15 @@ export const contatoOculto = (jid) => `oculto ${String(jid).split('@')[0].replac
 const PREFIXO_ROBO = '3EB04D4F5241';
 const novoIdRobo = () => PREFIXO_ROBO + crypto.randomBytes(10).toString('hex').toUpperCase();
 export const ehDoRobo = (id) => String(id || '').startsWith(PREFIXO_ROBO);
+// identificação do robô nas mensagens ao dono: texto e legenda começam com 🤖 (sem repetir); encaminhada fica como está
+const ROBO = '🤖';
+const comRobo1 = (s) => (String(s || '').startsWith(ROBO) ? String(s) : s ? `${ROBO} ${s}` : ROBO);
+export function comRobo(c) {
+  if (!c || c.forward) return c;
+  if ('text' in c) return { ...c, text: comRobo1(c.text) };
+  if (c.image || c.document || c.video) return { ...c, caption: comRobo1(c.caption) };
+  return c;
+}
 const JANELA_ATENDIMENTO = 6 * 60 * MIN; // mensagem mais velha que isso não dispara saudação nem repasse
 const HIST_SOB_PEDIDO = 6; // proto.HistorySync.HistorySyncType.ON_DEMAND: histórico pedido pelo robô (fetchMessageHistory)
 const numeroDoJid = (jid) => String(jid).split('@')[0].split(':')[0];
@@ -414,12 +423,12 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, papel = '
   // ---------- quem pode receber (pedido do dono, 04/12/2026) ----------
   // o robô só manda mensagem para motorista cadastrado e para o dono. A lista vem da função motora-robo
   // (ação "permitidos") e vale por 2 min; sem lista, ninguém recebe nada.
-  let permitidos = null, permitidosEm = 0;
+  let permitidos = null, permitidosEm = 0, donoChave = null;
   async function listaPermitidos() {
     if (permitidos && relogio.agora() - permitidosEm < 2 * MIN) return permitidos;
     try {
       const r = await motora('permitidos');
-      if (Array.isArray(r.chaves)) { permitidos = new Set(r.chaves.filter(Boolean)); permitidosEm = relogio.agora(); }
+      if (Array.isArray(r.chaves)) { permitidos = new Set(r.chaves.filter(Boolean)); permitidosEm = relogio.agora(); donoChave = r.dono || null; }
     } catch (e) { log('Não consegui a lista de motoristas cadastrados:', e.message); }
     return permitidos;
   }
@@ -441,7 +450,10 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, papel = '
     const [a, b] = DIGITANDO;
     await relogio.dormir(a + Math.floor(aleatorio() * (b - a)));
     if (!sock) throw new Error('caiu a conexão antes de enviar');
+    const paraDono = !!donoChave && chaveTel(alvo) === donoChave;
+    if (paraDono) conteudo = comRobo(conteudo); // toda mensagem do robô ao dono começa com 🤖 (pedido do dono, 06/12/2026)
     const r = await sock.sendMessage(jid, conteudo, { messageId: novoIdRobo() });
+    if (paraDono) ultimaDono = null; // o robô falou por último com o dono: nada a responder
     try { if (sock.sendPresenceUpdate) await sock.sendPresenceUpdate('paused', jid); } catch { /* ok */ }
     return r || true;
   }
@@ -577,8 +589,32 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, papel = '
   // pedido do dono (04/12/2026): o robô não responde ninguém e não lê nada que chega (nem comprovante, nem CONFIRMAR,
   // nem pedido do dono); só envia os avisos da fila aos motoristas e ao dono. O resto do atendimento ficou desligado aqui.
   const LER_RECEBIDAS = false;
+  // pedido do dono (06/12/2026): a exceção é o próprio dono. O robô guarda só a última mensagem dele e, de minuto em
+  // minuto (conferirDono), responde essa última. Mensagem de motorista e de qualquer outro continua sem leitura.
+  let ultimaDono = null;
+  const segDe = (m) => { const ts = m && m.messageTimestamp; return Number(ts && ts.toNumber ? ts.toNumber() : ts) || 0; };
+  async function guardarDono(msg) {
+    const key = msg && msg.key, jid = String((key && key.remoteJid) || '');
+    if (!key || !key.id || (key.fromMe && !ehDoRobo(key.id)) || (!jid.endsWith('@s.whatsapp.net') && !jid.endsWith('@lid'))) return;
+    await listaPermitidos();
+    const telefone = donoChave ? await telefoneDe(key) : null;
+    if (!telefone || chaveTel(telefone) !== donoChave) return;
+    // a última mensagem da conversa é do robô: não responde (pedido do dono, 06/12/2026)
+    if (key.fromMe) { if (ultimaDono && segDe(msg) >= segDe(ultimaDono)) ultimaDono = null; return; }
+    if (!ultimaDono || segDe(msg) >= segDe(ultimaDono)) ultimaDono = msg;
+  }
+  async function conferirDono() {
+    await filaRecebidas;
+    const msg = ultimaDono;
+    if (!msg || !sock) return;
+    ultimaDono = null;
+    try { await tratarRecebida(msg); } catch (e) { if (!ultimaDono) ultimaDono = msg; throw e; } // falhou: tenta no próximo minuto
+  }
   function aoReceber({ messages } = {}) {
-    if (!LER_RECEBIDAS) return filaRecebidas;
+    if (!LER_RECEBIDAS) {
+      for (const msg of messages || []) filaRecebidas = filaRecebidas.then(() => guardarDono(msg)).catch((e) => log('Erro ao ver mensagem do dono:', e.message));
+      return filaRecebidas;
+    }
     for (const msg of messages || []) {
       filaRecebidas = filaRecebidas.then(() => tratarRecebida(msg)).catch((e) => log('Erro ao tratar mensagem recebida:', e.message));
     }
@@ -873,6 +909,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, papel = '
     repetir(30000, verVez);
     repetir(30000, ciclo);
     repetir(20000, cicloAtendimento);
+    repetir(MIN, conferirDono); // a última mensagem do dono, de minuto em minuto (pedido do dono, 06/12/2026)
   }
 
   async function encerrar() {
@@ -886,7 +923,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, papel = '
   }
 
   return {
-    iniciar, encerrar, verVez, ciclo, conteudoDe, aoReceber, cicloAtendimento, verificarPareamento, sinalDeVida, guardar, restaurar, abrir,
+    iniciar, encerrar, verVez, ciclo, conteudoDe, aoReceber, conferirDono, cicloAtendimento, verificarPareamento, sinalDeVida, guardar, restaurar, abrir,
     get situacao() { return situacao; }, get conectado() { return conectado; }, get pareando() { return pareando; },
     get socket() { return sock; }, get senhaPagina() { return SENHA_PAGINA; }, get servidor() { return servidor; }, PASTA,
   };

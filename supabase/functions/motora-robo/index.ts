@@ -116,7 +116,8 @@ Deno.serve(async (req) => {
       for (const p of motoristas ?? []) for (const t of [p.phone, p.phone2, p.pix_extra?.motorista2?.whatsapp]) { const k = chaveFone(t); if (k) chaves.add(k); }
       const dono = chaveFone(await secret("dono_whatsapp"));
       if (dono) chaves.add(dono);
-      return json({ chaves: [...chaves] });
+      // "dono": o robô lê só a última mensagem dele, de minuto em minuto (pedido do dono, 06/12/2026)
+      return json({ chaves: [...chaves], dono: dono || null });
     }
 
     // principal (PC do dono) e reserva (Positivo): quem pode ficar conectado agora
