@@ -107,4 +107,8 @@ assert.equal(t.situacaoNova('funcionando', 'desconectado', false), 'desconectado
   assert.equal(precisaNumero({ whatsapp: '5562999998888' }, null), false);
   assert.doesNotMatch(html, /só guarda depois do seu/); // texto antigo: agora guarda direto
 }
+// pedido da Dara (07/12/2026): o aviso de ontem pula o domingo (na segunda não cobra o domingo)
+assert.equal(t.cobraOntem('2026-12-07'), false); // segunda: ontem foi domingo
+assert.equal(t.cobraOntem('2026-12-08'), true); // terça
+assert.equal(t.cobraOntem('2026-12-13'), true); // domingo: cobra o sábado
 console.log('LISO: tudo certo.');

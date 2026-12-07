@@ -39,6 +39,8 @@ export function comSaudacao(corpo, agora = new Date(), sorteio = Math.random, se
 const diaMais = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export const ontemDe = (hoje) => diaMais(hoje, -1);
 export const segundaDe = (hoje) => diaMais(hoje, -((new Date(hoje + 'T12:00:00Z').getUTCDay() + 6) % 7));
+// pedido da Dara (07/12/2026): domingo é folga, então na segunda não cobra o domingo
+export const cobraOntem = (hoje) => new Date(ontemDe(hoje) + 'T12:00:00Z').getUTCDay() !== 0;
 export const avisoOntem = (ontem) => `⚠️ Você não informou os ganhos e as despesas de ontem (${fmtDia(ontem).slice(0, 5)}). Manda aí, por exemplo: _uber 250 ontem_.`;
 
 // "1.234,56", "250", "R$ 80,5", "80.50" -> número

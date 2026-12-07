@@ -6,7 +6,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { tentarGemini } from "./gemini.ts";
 import { Mp3Encoder } from "npm:@breezystack/lamejs@1.2.7";
 import { decodeBase64, encodeBase64 } from "jsr:@std/encoding@1/base64";
-import { comSaudacao, hojeBR, lerSemIA, limpar, textoGuardado, textoRemover, pedidoRemover, textoResumo, periodoDe, ehResumo, ehSim, ehNao, trocaApp, ehSexta, ontemDe, segundaDe, avisoOntem, fraseSabado, situacaoNova, AJUDA, APPS, TIPOS } from "./texto.js";
+import { comSaudacao, hojeBR, lerSemIA, limpar, textoGuardado, textoRemover, pedidoRemover, textoResumo, periodoDe, ehResumo, ehSim, ehNao, trocaApp, ehSexta, ontemDe, segundaDe, avisoOntem, cobraOntem, fraseSabado, situacaoNova, AJUDA, APPS, TIPOS } from "./texto.js";
 
 function serviceKey() {
   const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -108,7 +108,7 @@ async function responder(robo: Any, texto: string) {
   await guardarPend(ids.length ? { tipo: "app", ids } : null);
   // pedido da Dara (07/12/2026): depois do ganho, confere se ele lançou alguma coisa ontem
   let ontem = "";
-  if (g.length) {
+  if (g.length && cobraOntem(hoje)) {
     const dia = ontemDe(hoje);
     const [og, od] = await Promise.all([
       admin.from("liso_ganhos").select("id", { count: "exact", head: true }).eq("user_id", user).eq("earning_date", dia),
