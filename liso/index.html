@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1015">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Liso">
+<title>Liso · Ganhos</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<!-- LISO (07/12/2026, pedido da Dara): cópia de Financeiro > Ganhos aplicativo do MOTORA para o Cassio.
+     Dados só dele (tabelas liso_*, cada um vê só as próprias linhas). Robô do WhatsApp: robo-liso + função liso-robo. -->
+<style>
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+  --bg: #0d1015; --card: #171b23; --card-2: #1f242e; --line: rgba(255,255,255,.08); --line-strong: rgba(255,255,255,.14);
+  --text: #f3f5f8; --muted: #98a2b3; --faint: #858fa1;
+  --accent: #2a6fe8; --accent-text: #6ba4ff; --accent-tint: rgba(47,123,246,.15);
+  --good: #3ddc84; --good-tint: rgba(61,220,132,.13); --bad: #ff7a70; --bad-tint: rgba(255,92,82,.14);
+  --warn: #f6c453; --warn-tint: rgba(246,196,83,.14); --input: rgba(255,255,255,.06); --btn2: rgba(255,255,255,.08);
+  --glow: radial-gradient(900px 520px at 50% -160px, rgba(47,123,246,.24), transparent 70%);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 15px; -webkit-text-size-adjust: 100%; }
+body { background-image: var(--glow); background-repeat: no-repeat; min-height: 100vh; padding: env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom)); }
+.wrap { max-width: 640px; margin: 0 auto; padding: 16px; }
+.hidden { display: none !important; }
+h1 { font-size: 26px; margin: 8px 0 4px; letter-spacing: -.02em; }
+h2 { font-size: 17px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+.muted { color: var(--muted); } .small { font-size: 13px; } .tiny { font-size: 12px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px; margin-top: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.22); }
+label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; font-weight: 600; }
+input, select { width: 100%; font: inherit; font-size: 16px; color: var(--text); background: var(--input); border: 1px solid var(--line-strong); border-radius: 12px; padding: 11px 12px; min-height: 46px; outline: none; }
+input:focus, select:focus { border-color: var(--accent); }
+select option { background: var(--card-2); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; border: 0; border-radius: 14px; font: inherit; font-weight: 700; cursor: pointer; background: var(--accent); color: #fff; margin-top: 14px; padding: 0 14px; }
+.btn.sec { background: var(--btn2); color: var(--text); }
+.btn.perigo { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
+.btn:disabled { opacity: .55; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.icobtn { background: var(--btn2); border: 0; color: var(--text); border-radius: 12px; min-width: 44px; min-height: 44px; font-size: 15px; cursor: pointer; }
+.tot { border-radius: 16px; padding: 12px; border: 1px solid var(--line); }
+.tot b { display: block; font-size: 22px; margin-top: 2px; }
+.tot.g { background: var(--good-tint); } .tot.g b { color: var(--good); }
+.tot.d { background: var(--bad-tint); } .tot.d b { color: var(--bad); }
+.tot.s { background: var(--accent-tint); margin-top: 10px; } .tot.s b { color: var(--accent-text); }
+.tot.f { background: var(--bad-tint); margin-top: 10px; } .tot.f b { color: var(--bad); }
+.lista > div { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.lista > div:first-child { border-top: 0; }
+.lista .info { flex: 1; min-width: 0; }
+.lista .t { font-weight: 700; } .lista .s { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.del { background: none; border: 0; color: var(--bad); min-width: 44px; min-height: 44px; cursor: pointer; font-size: 15px; }
+.erro { color: var(--bad); font-size: 14px; margin-top: 10px; min-height: 1em; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; padding: 6px 10px; border-radius: 999px; }
+.pill.ok { background: var(--good-tint); color: var(--good); } .pill.warn { background: var(--warn-tint); color: var(--warn); } .pill.off { background: var(--bad-tint); color: var(--bad); }
+.codigo { font-size: 34px; font-weight: 800; letter-spacing: .12em; text-align: center; background: var(--card-2); border-radius: 16px; padding: 16px; margin: 12px 0; font-family: ui-monospace, Menlo, monospace; }
+ol.passos { padding-left: 20px; margin: 8px 0; color: var(--muted); font-size: 14px; } ol.passos li { margin: 4px 0; }
+ol.passos b { color: var(--text); }
+.olho { position: relative; } .olho button { position: absolute; right: 4px; top: 1px; background: none; border: 0; color: var(--muted); min-width: 44px; min-height: 44px; cursor: pointer; }
+.check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; color: var(--muted); } .check input { width: 20px; min-height: 20px; }
+.logo { width: 64px; height: 64px; border-radius: 18px; background: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 28px; margin: 30px auto 10px; }
+#toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--card-2); border: 1px solid var(--line-strong); padding: 12px 16px; border-radius: 14px; font-size: 14px; z-index: 50; max-width: 90vw; box-shadow: 0 24px 70px rgba(0,0,0,.55); }
+#toast.erro { color: var(--bad); }
+.dialogo { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; z-index: 40; }
+.dialogo .card { width: 100%; max-width: 520px; border-radius: 22px 22px 0 0; margin: 0; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+@media (min-width: 640px) { .dialogo { align-items: center; } .dialogo .card { border-radius: 22px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- LOGIN -->
+  <section id="telaLogin" class="hidden">
+    <div class="logo"><i class="fa-solid fa-sack-dollar"></i></div>
+    <h1 style="text-align:center">Liso</h1>
+    <p class="muted small" style="text-align:center;margin-top:0">Seus ganhos e despesas de aplicativo</p>
+    <form class="card" id="formLogin" autocomplete="on">
+      <label for="loginUser">Usuário</label>
+      <input id="loginUser" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" inputmode="email">
+      <label for="loginPass">Senha</label>
+      <div class="olho"><input id="loginPass" type="password" autocomplete="current-password"><button type="button" onclick="verSenha()" aria-label="Ver a senha"><i class="fa-solid fa-eye" id="olhoIco"></i></button></div>
+      <label class="check"><input type="checkbox" id="lembrar" checked> Continuar conectado neste celular</label>
+      <div class="erro" id="loginErro"></div>
+      <button class="btn" type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <!-- PRIMEIRO ACESSO: número do WhatsApp -->
+  <section id="telaNumero" class="hidden">
+    <h1>Bem-vindo! 👋</h1>
+    <p class="muted">Antes de começar, diga qual é o WhatsApp onde você vai mandar seus ganhos e receber as respostas do robô.</p>
+    <form class="card" id="formNumero">
+      <label for="numWhats">Seu WhatsApp com DDD</label>
+      <input id="numWhats" inputmode="tel" placeholder="(62) 99999-9999" autocomplete="tel">
+      <div class="erro" id="numErro"></div>
+      <button class="btn" type="submit">Salvar e conectar o robô</button>
+      <button class="btn sec hidden" type="button" id="numVoltar" onclick="mostrarPainel()">Voltar</button>
+    </form>
+  </section>
+
+  <!-- PAINEL -->
+  <section id="telaPainel" class="hidden">
+    <div class="top">
+      <div><h1>Ganhos</h1><div class="muted small" id="ola"></div></div>
+      <button class="icobtn" onclick="sair()" aria-label="Sair"><i class="fa-solid fa-right-from-bracket"></i></button>
+    </div>
+
+    <div class="card" id="cardRobo"></div>
+
+    <div class="card">
+      <div class="row">
+        <div><label for="periodo">Período</label>
+          <select id="periodo" onchange="mudouPeriodo()">
+            <option value="hoje">Hoje</option><option value="ontem">Ontem</option><option value="semana">Esta semana</option>
+            <option value="mes" selected>Este mês</option><option value="mespassado">Mês passado</option>
+            <option value="tudo">Tudo</option><option value="escolher">Escolher datas</option>
+          </select></div>
+        <div><label for="fltApp">Aplicativo</label><select id="fltApp" onchange="carregar()"><option value="">Todos</option></select></div>
+      </div>
+      <div class="row hidden" id="boxDatas">
+        <div><label for="de">De</label><input type="date" id="de" onchange="carregar()"></div>
+        <div><label for="ate">Até</label><input type="date" id="ate" onchange="carregar()"></div>
+      </div>
+      <label for="fltTipo">Tipo de despesa</label>
+      <select id="fltTipo" onchange="carregar()"><option value="">Todos</option></select>
+      <div id="totais" style="margin-top:14px"></div>
+    </div>
+
+    <form class="card" id="formGanho">
+      <h2><i class="fa-solid fa-mobile-screen"></i> Lançar ganho</h2>
+      <div class="row">
+        <div><label for="gApp">Aplicativo</label><select id="gApp"></select></div>
+        <div><label for="gValor">Valor</label><input id="gValor" inputmode="numeric" placeholder="R$ 0,00"></div>
+      </div>
+      <label for="gData">Data</label><input type="date" id="gData">
+      <label for="gDesc">Observação (opcional)</label><input id="gDesc" maxlength="200" placeholder="Ex.: 18 viagens">
+      <button class="btn" type="submit">Lançar ganho</button>
+    </form>
+
+    <div class="card"><h2><i class="fa-solid fa-list"></i> Ganhos lançados</h2><div class="lista" id="listaGanhos"></div></div>
+
+    <form class="card" id="formDespesa">
+      <h2><i class="fa-solid fa-gas-pump"></i> Lançar despesa</h2>
+      <div class="row">
+        <div><label for="dTipo">Tipo</label><select id="dTipo" onchange="tipoNovo()"></select></div>
+        <div><label for="dValor">Valor</label><input id="dValor" inputmode="numeric" placeholder="R$ 0,00"></div>
+      </div>
+      <div id="boxNovo" class="hidden"><label for="dNovo">Nome da nova despesa</label><input id="dNovo" maxlength="40"></div>
+      <label for="dData">Data</label><input type="date" id="dData">
+      <button class="btn" type="submit">Lançar despesa</button>
+    </form>
+
+    <div class="card"><h2><i class="fa-solid fa-receipt"></i> Despesas lançadas</h2><div class="lista" id="listaDespesas"></div></div>
+  </section>
+</div>
+
+<div id="dialogo" class="dialogo hidden"><div class="card"><p id="dlgTexto" style="font-size:16px;margin:4px 0 6px"></p><button class="btn perigo" id="dlgSim">Excluir</button><button class="btn sec" id="dlgNao">Cancelar</button></div></div>
+<div id="toast" class="hidden"></div>
+
+<script>
+const SUPABASE_URL = 'https://epswrtcwszhbapaxdpzz.supabase.co';
+const SUPABASE_KEY = 'sb_publishable__oIByVcuA-IHdsxR9rgY9Q_Iersnb3R';
+const LOGIN_DOMAIN = '@liso.app'; // usuário "cassio" vira cassio@liso.app (contas separadas das do MOTORA)
+const APPS = ['Uber', '99', 'inDrive', 'iFood', 'Outro'];
+const TIPOS = ['Gasolina', 'Alimentação', 'Manutenção', 'Lavagem', 'Pedágio', 'Estacionamento', 'Internet / celular'];
+const store = {
+  getItem: k => { try { return localStorage.getItem(k) ?? sessionStorage.getItem(k); } catch (e) { return null; } },
+  setItem: (k, v) => { try { if (localStorage.getItem('liso_lembrar') === '0') { sessionStorage.setItem(k, v); localStorage.removeItem(k); } else { localStorage.setItem(k, v); sessionStorage.removeItem(k); } } catch (e) {} },
+  removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} },
+};
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storage: store, persistSession: true, autoRefreshToken: true, storageKey: 'liso-auth' } });
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const brl = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+const fmtDia = d => String(d || '').split('-').reverse().join('/');
+let user = null, perfil = null, timerRobo = null;
+
+function toast(t, erro) { const el = $('toast'); el.textContent = t; el.className = erro ? 'erro' : ''; clearTimeout(toast.t); toast.t = setTimeout(() => el.className = 'hidden', 3500); }
+function confirmar(texto) {
+  return new Promise(ok => {
+    $('dlgTexto').textContent = texto; $('dialogo').classList.remove('hidden');
+    const fim = v => { $('dialogo').classList.add('hidden'); $('dlgSim').onclick = $('dlgNao').onclick = null; ok(v); };
+    $('dlgSim').onclick = () => fim(true); $('dlgNao').onclick = () => fim(false);
+  });
+}
+function tela(id) { ['telaLogin', 'telaNumero', 'telaPainel'].forEach(t => $(t).classList.toggle('hidden', t !== id)); window.scrollTo(0, 0); }
+function verSenha() { const p = $('loginPass'); p.type = p.type === 'password' ? 'text' : 'password'; $('olhoIco').className = 'fa-solid ' + (p.type === 'password' ? 'fa-eye' : 'fa-eye-slash'); }
+function erroAmigavel(e) {
+  const m = String((e && e.message) || e || '');
+  if (/invalid login|invalid credentials/i.test(m)) return 'Usuário ou senha errados.';
+  if (/fetch|network/i.test(m)) return 'Sem internet. Tente de novo.';
+  return m || 'Algo deu errado. Tente de novo.';
+}
+
+// valor com centavos automáticos (igual ao MOTORA): 42665 -> 426,65
+function mascara(el) {
+  el.addEventListener('input', () => {
+    const d = el.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 9);
+    el.value = d ? (Number(d) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+  });
+}
+const valorDe = s => { const n = Number(String(s || '').replace(/[^\d,]/g, '').replace(',', '.')); return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0; };
+// "62999998888" ou "(62) 99999-8888" -> 5562999998888
+function numeroBR(t) { let n = String(t || '').replace(/\D/g, '').replace(/^0+/, ''); if (n.length === 10 || n.length === 11) n = '55' + n; return /^55\d{10,11}$/.test(n) ? n : null; }
+const foneTxt = n => { const d = String(n || '').replace(/^55/, ''); return d.length >= 10 ? `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}` : n; };
+
+async function entrar(e) {
+  e.preventDefault();
+  $('loginErro').textContent = '';
+  const u = $('loginUser').value.trim().toLowerCase(), p = $('loginPass').value;
+  if (!u || !p) { $('loginErro').textContent = !u ? 'Digite o seu usuário.' : 'Digite a sua senha.'; return; }
+  try { localStorage.setItem('liso_lembrar', $('lembrar').checked ? '1' : '0'); localStorage.setItem('liso_usuario', u); } catch (err) {}
+  const btn = e.submitter || e.target.querySelector('button[type=submit]'); btn.disabled = true;
+  try {
+    const { data, error } = await sb.auth.signInWithPassword({ email: u.includes('@') ? u : u + LOGIN_DOMAIN, password: p });
+    if (error) throw error;
+    $('loginPass').value = '';
+    await abrirConta(data.user);
+  } catch (err) { $('loginErro').textContent = erroAmigavel(err); }
+  finally { btn.disabled = false; }
+}
+async function sair() { clearInterval(timerRobo); await sb.auth.signOut(); user = perfil = null; tela('telaLogin'); }
+
+async function abrirConta(u) {
+  user = u;
+  const { data, error } = await sb.from('liso_perfil').select('*').eq('user_id', u.id).maybeSingle();
+  if (error) { toast(erroAmigavel(error), true); return; }
+  perfil = data;
+  if (!perfil || !perfil.whatsapp) { $('numVoltar').classList.add('hidden'); tela('telaNumero'); return; }
+  mostrarPainel();
+}
+async function salvarNumero(e) {
+  e.preventDefault();
+  const n = numeroBR($('numWhats').value);
+  $('numErro').textContent = '';
+  if (!n) { $('numErro').textContent = 'Número inválido. Use o DDD, por exemplo (62) 99999-9999.'; return; }
+  const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+  try {
+    const { data, error } = await sb.from('liso_perfil').upsert({ user_id: user.id, whatsapp: n, whatsapp_em: new Date().toISOString() }).select().single();
+    if (error) throw error;
+    perfil = data;
+    await sb.rpc('liso_pedir_codigo');
+    toast('Número salvo! Agora conecte o robô.');
+    mostrarPainel();
+  } catch (err) { $('numErro').textContent = erroAmigavel(err); }
+  finally { btn.disabled = false; }
+}
+function trocarNumero() { $('numWhats').value = foneTxt(perfil && perfil.whatsapp); $('numVoltar').classList.remove('hidden'); tela('telaNumero'); }
+
+function mostrarPainel() {
+  tela('telaPainel');
+  $('ola').textContent = 'Olá, ' + ((perfil && perfil.nome) || 'Cassio') + '!';
+  if (!$('gData').value) $('gData').value = hoje();
+  if (!$('dData').value) $('dData').value = hoje();
+  carregar();
+  verRobo();
+  clearInterval(timerRobo); timerRobo = setInterval(verRobo, 5000);
+}
+
+// ---------- robô do WhatsApp ----------
+async function verRobo() {
+  if (!user || document.hidden) return;
+  const { data: r } = await sb.from('liso_robo').select('situacao, parear_codigo, parear_em, numero_conectado, visto_em').eq('user_id', user.id).maybeSingle();
+  const box = $('cardRobo');
+  const ligado = r && r.visto_em && Date.now() - new Date(r.visto_em).getTime() < 2 * 60000;
+  const num = foneTxt(perfil && perfil.whatsapp);
+  let h = '<h2><i class="fa-brands fa-whatsapp"></i> Robô do WhatsApp</h2>';
+  if (!r || !ligado) {
+    h += `<span class="pill off"><i class="fa-solid fa-power-off"></i> Robô desligado</span><p class="muted small">O robô roda no computador da Dara. Quando ele ligar, esta parte muda sozinha.</p>`;
+  } else if (r.situacao === 'funcionando') {
+    h += `<span class="pill ok"><i class="fa-solid fa-circle-check"></i> Funcionando no ${esc(foneTxt(r.numero_conectado) || num)}</span>
+      <p class="muted small">Abra a conversa com <b>você mesmo</b> no WhatsApp e mande, por exemplo: <b>uber 250</b>, <b>99 80</b>, <b>gasolina 100</b> ou <b>resumo</b>. O robô pergunta e só guarda depois do seu <b>SIM</b>.</p>`;
+  } else if (r.parear_codigo) {
+    h += `<span class="pill warn"><i class="fa-solid fa-link"></i> Falta conectar</span>
+      <div class="codigo">${esc(r.parear_codigo.replace(/^(.{4})(.{4})$/, '$1-$2'))}</div>
+      <ol class="passos"><li>No celular do número <b>${esc(num)}</b>, abra o WhatsApp.</li>
+      <li>Toque em <b>Configurações</b> (iPhone) ou nos <b>3 pontinhos</b> (Android) e em <b>Aparelhos conectados</b>.</li>
+      <li>Toque em <b>Conectar um aparelho</b> e depois em <b>Conectar com número de telefone</b>.</li>
+      <li>Digite o código acima.</li></ol>
+      <p class="muted tiny">O código vale poucos minutos. Se não der tempo, gere outro.</p>`;
+  } else {
+    const pediu = r.parear_em && Date.now() - new Date(r.parear_em).getTime() < 3 * 60000;
+    h += `<span class="pill warn"><i class="fa-solid fa-link"></i> Falta conectar</span>
+      <p class="muted small">${pediu ? '<i class="fa-solid fa-spinner fa-spin"></i> Gerando o código para o ' + esc(num) + '...' : 'Toque em gerar código para ligar o robô no ' + esc(num) + '.'}</p>`;
+  }
+  if (!(r && ligado && r.situacao === 'funcionando')) h += `<button class="btn" onclick="pedirCodigo(this)"><i class="fa-solid fa-key"></i> Gerar código</button>`;
+  h += `<button class="btn sec" onclick="trocarNumero()"><i class="fa-solid fa-phone"></i> Trocar número (${esc(num)})</button>`;
+  box.innerHTML = h;
+}
+async function pedirCodigo(btn) {
+  btn.disabled = true;
+  const { error } = await sb.rpc('liso_pedir_codigo');
+  if (error) { btn.disabled = false; toast(erroAmigavel(error), true); return; }
+  toast('Pedido enviado. O código aparece em alguns segundos.');
+  verRobo();
+}
+
+// ---------- ganhos e despesas ----------
+function periodo() {
+  const v = $('periodo').value, h = hoje(), d = new Date(h + 'T12:00:00Z'), iso = x => x.toISOString().slice(0, 10);
+  if (v === 'hoje') return [h, h];
+  if (v === 'ontem') { d.setUTCDate(d.getUTCDate() - 1); return [iso(d), iso(d)]; }
+  if (v === 'semana') { const i = new Date(d); i.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return [iso(i), h]; }
+  if (v === 'mes') return [h.slice(0, 8) + '01', h];
+  if (v === 'mespassado') { const i = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)), f = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 0)); return [iso(i), iso(f)]; }
+  if (v === 'escolher') return [$('de').value || null, $('ate').value || null];
+  return [null, null];
+}
+function mudouPeriodo() { $('boxDatas').classList.toggle('hidden', $('periodo').value !== 'escolher'); carregar(); }
+function tiposExtras() { try { return JSON.parse(localStorage.getItem('liso_tipos')) || []; } catch (e) { return []; } }
+function encher(sel, itens, primeiro) { const keep = sel.value; sel.innerHTML = (primeiro || '') + itens.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join(''); if ([...sel.options].some(o => o.value === keep)) sel.value = keep; }
+function tipoNovo() { const n = $('dTipo').value === '__novo'; $('boxNovo').classList.toggle('hidden', !n); if (n) $('dNovo').focus(); }
+
+async function carregar() {
+  if (!user) return;
+  const [a, b] = periodo(), fApp = $('fltApp').value, fTipo = $('fltTipo').value;
+  let qg = sb.from('liso_ganhos').select('*').order('earning_date', { ascending: false }).order('created_at', { ascending: false });
+  let qd = sb.from('liso_despesas').select('*').order('expense_date', { ascending: false }).order('created_at', { ascending: false });
+  if (a) { qg = qg.gte('earning_date', a); qd = qd.gte('expense_date', a); }
+  if (b) { qg = qg.lte('earning_date', b); qd = qd.lte('expense_date', b); }
+  if (fApp) qg = qg.eq('app', fApp);
+  if (fTipo) qd = qd.eq('category', fTipo);
+  const [g, d] = await Promise.all([qg, qd]);
+  if (g.error || d.error) { $('totais').innerHTML = `<p class="erro">${esc(erroAmigavel(g.error || d.error))}</p>`; return; }
+  const ganhos = g.data, desp = d.data;
+  const tg = ganhos.reduce((s, x) => s + Number(x.amount), 0), td = desp.reduce((s, x) => s + Number(x.amount), 0), net = tg - td;
+  const por = {}; ganhos.forEach(x => por[x.app] = (por[x.app] || 0) + Number(x.amount));
+  const porD = {}; desp.forEach(x => porD[x.category] = (porD[x.category] || 0) + Number(x.amount));
+  const det = o => Object.keys(o).length ? `<div class="tiny muted" style="margin-top:4px">${Object.entries(o).map(([k, v]) => `${esc(k)}: ${brl(v)}`).join(' · ')}</div>` : '';
+  $('totais').innerHTML = `<div class="row"><div class="tot g"><span class="small">Ganhos</span><b>${brl(tg)}</b>${det(por)}</div>
+    <div class="tot d"><span class="small">Despesas</span><b>${brl(td)}</b>${det(porD)}</div></div>
+    <div class="tot ${net >= 0 ? 's' : 'f'}"><span class="small">${net >= 0 ? 'Sobrou (ganhos − despesas)' : 'Faltou (despesas maiores)'}</span><b>${brl(Math.abs(net))}</b></div>`;
+  encher($('fltApp'), [...new Set([...APPS, ...ganhos.map(x => x.app)])], '<option value="">Todos</option>');
+  const tipos = [...new Set([...TIPOS, ...tiposExtras(), ...desp.map(x => x.category)])];
+  encher($('fltTipo'), tipos, '<option value="">Todos</option>');
+  encher($('dTipo'), tipos.concat('__novo'));
+  const novo = [...$('dTipo').options].find(o => o.value === '__novo'); if (novo) novo.textContent = '+ Adicionar outra despesa';
+  tipoNovo();
+  const zap = x => x.origem === 'whatsapp' ? ' · <i class="fa-brands fa-whatsapp"></i>' : '';
+  $('listaGanhos').innerHTML = ganhos.length ? ganhos.map(x => `<div><div class="info"><div class="t">${esc(x.app)} · <span style="color:var(--good)">${brl(x.amount)}</span></div>
+    <div class="s">${fmtDia(x.earning_date)}${x.description ? ' · ' + esc(x.description) : ''}${zap(x)}</div></div>
+    <button class="del" onclick="excluir('liso_ganhos','${x.id}','Excluir este ganho de ${esc(brl(x.amount))}?')" aria-label="Excluir"><i class="fa-solid fa-trash"></i></button></div>`).join('')
+    : '<p class="muted small" style="font-style:italic">Nenhum ganho neste período.</p>';
+  $('listaDespesas').innerHTML = desp.length ? desp.map(x => `<div><div class="info"><div class="t">${esc(x.category)} · <span style="color:var(--bad)">${brl(x.amount)}</span></div>
+    <div class="s">${fmtDia(x.expense_date)}${x.description ? ' · ' + esc(x.description) : ''}${zap(x)}</div></div>
+    <button class="del" onclick="excluir('liso_despesas','${x.id}','Excluir esta despesa de ${esc(brl(x.amount))}?')" aria-label="Excluir"><i class="fa-solid fa-trash"></i></button></div>`).join('')
+    : '<p class="muted small" style="font-style:italic">Nenhuma despesa neste período.</p>';
+}
+async function salvarGanho(e) {
+  e.preventDefault();
+  const amount = valorDe($('gValor').value);
+  if (!amount) { toast('Digite um valor válido.', true); return; }
+  const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+  try {
+    const dia = $('gData').value || hoje();
+    const dup = await sb.from('liso_ganhos').select('id').eq('app', $('gApp').value).eq('earning_date', dia).eq('amount', amount).limit(1);
+    if (dup.data && dup.data.length && !await confirmar('Já existe um ganho igual (mesmo aplicativo, data e valor). Lançar de novo?')) return;
+    const { error } = await sb.from('liso_ganhos').insert({ user_id: user.id, app: $('gApp').value, amount, earning_date: dia, description: $('gDesc').value.trim() || null });
+    if (error) throw error;
+    $('gValor').value = ''; $('gDesc').value = ''; $('gData').value = hoje();
+    toast('Ganho lançado!'); carregar();
+  } catch (err) { toast(erroAmigavel(err), true); }
+  finally { btn.disabled = false; }
+}
+async function salvarDespesa(e) {
+  e.preventDefault();
+  const amount = valorDe($('dValor').value);
+  if (!amount) { toast('Digite um valor válido.', true); return; }
+  let cat = $('dTipo').value;
+  if (cat === '__novo') {
+    cat = $('dNovo').value.trim();
+    if (!cat) { toast('Digite o nome da nova despesa.', true); return; }
+    cat = cat.charAt(0).toUpperCase() + cat.slice(1);
+    const ex = tiposExtras(); if (!ex.includes(cat)) { ex.push(cat); try { localStorage.setItem('liso_tipos', JSON.stringify(ex)); } catch (err) {} }
+  }
+  const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+  try {
+    const { error } = await sb.from('liso_despesas').insert({ user_id: user.id, category: cat, amount, expense_date: $('dData').value || hoje() });
+    if (error) throw error;
+    $('dValor').value = ''; $('dNovo').value = ''; $('dData').value = hoje();
+    toast('Despesa lançada!'); await carregar(); $('dTipo').value = cat; tipoNovo();
+  } catch (err) { toast(erroAmigavel(err), true); }
+  finally { btn.disabled = false; }
+}
+async function excluir(tabela, id, texto) {
+  if (!await confirmar(texto)) return;
+  const { error } = await sb.from(tabela).delete().eq('id', id);
+  if (error) { toast(erroAmigavel(error), true); return; }
+  toast('Excluído.'); carregar();
+}
+
+// ---------- início ----------
+$('formLogin').addEventListener('submit', entrar);
+$('formNumero').addEventListener('submit', salvarNumero);
+$('formGanho').addEventListener('submit', salvarGanho);
+$('formDespesa').addEventListener('submit', salvarDespesa);
+mascara($('gValor')); mascara($('dValor'));
+encher($('gApp'), APPS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && user && !$('telaPainel').classList.contains('hidden')) { carregar(); verRobo(); } });
+try { $('loginUser').value = localStorage.getItem('liso_usuario') || ''; $('lembrar').checked = localStorage.getItem('liso_lembrar') !== '0'; } catch (e) {}
+sb.auth.getSession().then(({ data }) => { if (data && data.session) abrirConta(data.session.user); else tela('telaLogin'); }).catch(() => tela('telaLogin'));
+</script>
+</body>
+</html>

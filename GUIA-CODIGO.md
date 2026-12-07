@@ -112,3 +112,10 @@ Horários (crons): ver `select jobname, schedule from cron.job` no Supabase (UTC
 | Aba Música do Nossa casinha | `ar/musica.js` (tudo: fontes `youtube`/`radio`, telas `vInicio`/`vBuscar`/`vBib`/`vLista`, player `tocar`/`pintarTocando`, rodapé `medirDock`) |
 | Claudinho (botão fixo de microfone) | `ar/index.html`, bloco "// Claudinho direto": `#cldBox`, `#clPop`, `abrirPop`, `pintarStatus`, `pintarMsgs`/`sinal` |
 | Metas (aplicativo e aluguéis) | `#finMetas`, `renderMetas`, `metaApp`, `metaAluguel` |
+
+## LISO (ganhos do Cassio, fora do MOTORA)
+| Assunto | Onde |
+|---|---|
+| Página, login, número, código do robô | `liso/index.html`: `entrar`, `salvarNumero`, `verRobo`, `carregar`, `salvarGanho`, `salvarDespesa` |
+| Respostas do robô (saudações, sexta, SIM) | `supabase/functions/liso-robo/texto.js`, `index.ts` (`responder`) |
+| Robô no PC | `robo-liso/nucleo.js` (`tratar`, `verPedido`, `ehConversaComigo`) |

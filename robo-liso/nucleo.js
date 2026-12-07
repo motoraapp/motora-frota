@@ -1,0 +1,174 @@
+// Núcleo do robô do LISO. As dependências entram por parâmetro para poder testar sem internet (test/liso.test.js).
+import fs from 'node:fs';
+
+export const URL_LISO = 'https://epswrtcwszhbapaxdpzz.supabase.co/functions/v1/liso-robo';
+const MIN = 60000;
+
+export const numeroDoJid = (jid) => String(jid || '').split('@')[0].split(':')[0];
+
+// tira os envelopes do WhatsApp (mensagem temporária, ver uma vez, editada)
+export function abrirConteudo(c) {
+  let m = c;
+  for (let i = 0; m && i < 5; i++) {
+    const dentro = m.ephemeralMessage || m.viewOnceMessage || m.viewOnceMessageV2 || m.documentWithCaptionMessage || m.editedMessage || m.deviceSentMessage;
+    if (!dentro) break;
+    m = dentro.message;
+  }
+  return m || {};
+}
+export function textoDe(c) {
+  const m = abrirConteudo(c);
+  return String(m.conversation || (m.extendedTextMessage && m.extendedTextMessage.text) || (m.imageMessage && m.imageMessage.caption) || '').trim();
+}
+// só conta mensagem com conteúdo de verdade (troca de chaves, reação etc. não)
+const TECNICOS = new Set(['protocolMessage', 'senderKeyDistributionMessage', 'reactionMessage', 'messageContextInfo', 'keepInChatMessage', 'pollUpdateMessage']);
+export function temConteudo(c) { const m = abrirConteudo(c); return Object.keys(m).some((k) => m[k] && !TECNICOS.has(k)); }
+
+// a conversa "comigo mesmo": o número ou o @lid da própria conta
+export function ehConversaComigo(jid, eu) {
+  if (!eu) return false;
+  const meu = numeroDoJid(eu.id), lid = eu.lid ? numeroDoJid(eu.lid) : null, n = numeroDoJid(jid);
+  return !!meu && ((String(jid).endsWith('@s.whatsapp.net') && n === meu) || (!!lid && String(jid).endsWith('@lid') && n === lid));
+}
+
+export function criarRobo({ baileys, logger, chave, pasta, buscar = fetch, agora = () => Date.now(), log = (...a) => console.log(new Date().toLocaleString('pt-BR'), ...a) }) {
+  let sock = null, conectado = false, encerrado = false, viuQr = false, primeiroQrEm = 0, tentativas = 0, timerAbrir = null;
+  let pareando = false, pedidoAtendido = null, situacaoAtual = '';
+  const enviadas = new Set(); // ids das mensagens que o próprio robô mandou (não responder a si mesmo)
+  let fila = Promise.resolve();
+
+  async function liso(acao, extra = {}) {
+    const r = await buscar(URL_LISO, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-chave': chave }, body: JSON.stringify({ acao, ...extra }), signal: AbortSignal.timeout(60000) });
+    if (!r.ok) throw new Error('liso-robo respondeu ' + r.status);
+    return r.json();
+  }
+  function situacao(s, extra = {}) { situacaoAtual = s; return liso('situacao', { situacao: s, ...extra }).catch((e) => log('Não consegui avisar a situação:', e.message)); }
+  const pareado = () => { try { const c = JSON.parse(fs.readFileSync(pasta + '/creds.json', 'utf8')); return !!(c && c.me && c.me.id); } catch { return false; } };
+
+  function agendarAbrir(ms) {
+    if (encerrado) return;
+    if (timerAbrir) clearTimeout(timerAbrir);
+    timerAbrir = setTimeout(() => { timerAbrir = null; abrir().catch((e) => { log('Erro ao abrir:', e.message); agendarAbrir(backoff()); }); }, ms);
+  }
+  const backoff = () => Math.min(5000 * 2 ** tentativas++, 5 * MIN);
+  function soltar() {
+    if (!sock) return;
+    const s = sock; sock = null;
+    for (const n of ['connection.update', 'creds.update', 'messages.upsert']) { try { s.ev.removeAllListeners(n); } catch { /* fechado */ } }
+    try { s.end && s.end(undefined); } catch { /* fechado */ }
+  }
+
+  async function abrir() {
+    if (encerrado) return;
+    soltar();
+    viuQr = false;
+    fs.mkdirSync(pasta, { recursive: true });
+    const { state, saveCreds } = await baileys.useMultiFileAuthState(pasta);
+    const v = await Promise.race([Promise.resolve(baileys.fetchLatestBaileysVersion()).catch(() => null), new Promise((r) => setTimeout(() => r(null), 10000))]);
+    const s = baileys.makeWASocket({
+      ...(v && v.version ? { version: v.version } : {}),
+      auth: { creds: state.creds, keys: baileys.makeCacheableSignalKeyStore(state.keys, logger) },
+      logger, markOnlineOnConnect: false, syncFullHistory: false, shouldSyncHistoryMessage: () => false,
+    });
+    sock = s;
+    s.ev.on('creds.update', () => saveCreds().catch((e) => log('Erro ao salvar a conexão:', e.message)));
+    s.ev.on('connection.update', (u) => { if (s === sock) aoMudar(u); });
+    s.ev.on('messages.upsert', (u) => { if (s === sock) aoReceber(u); });
+  }
+
+  function aoMudar(u) {
+    if (u.qr) {
+      if (!viuQr) primeiroQrEm = agora();
+      viuQr = true;
+      if (!pareando && situacaoAtual !== 'esperando o código') situacao('esperando o código');
+    }
+    if (u.connection === 'open') {
+      conectado = true; pareando = false; tentativas = 0;
+      log('WhatsApp do LISO conectado.');
+      situacao('funcionando', { codigo: null, numero: numeroDoJid(sock && sock.user && sock.user.id) });
+    }
+    if (u.connection === 'close') {
+      conectado = false;
+      const codigo = u.lastDisconnect && u.lastDisconnect.error && u.lastDisconnect.error.output && u.lastDisconnect.error.output.statusCode;
+      log('WhatsApp desconectou, código', codigo ?? 'nenhum');
+      soltar();
+      if (codigo === 515) { agendarAbrir(1000); return; } // normal logo depois de conectar
+      if (pareando && !pareado()) { // código expirou sem ser digitado: recomeça limpo
+        pareando = false;
+        fs.rmSync(pasta, { recursive: true, force: true });
+        situacao('código expirou', { codigo: null });
+        agendarAbrir(5000);
+        return;
+      }
+      if (codigo === 401) { // desconectado pelo celular: apaga e espera um código novo
+        fs.rmSync(pasta, { recursive: true, force: true });
+        situacao('desconectado', { codigo: null, numero: null });
+        agendarAbrir(30000);
+        return;
+      }
+      if (codigo === 440) { agendarAbrir(5 * MIN); return; } // outra cópia ligada
+      if (!pareado() && viuQr) { agendarAbrir(5000); return; } // ninguém pediu código: só reabre
+      agendarAbrir(backoff());
+    }
+  }
+
+  // o app pede o código (liso_pedir_codigo): o robô gera com o número que o Cassio cadastrou no primeiro acesso
+  async function verPedido() {
+    if (encerrado) return;
+    let v;
+    try { v = await liso('ver'); } catch (e) { log('Sem contato com o servidor:', e.message); return; }
+    if (conectado || pareado()) return;
+    const pedido = v.parear_em, recente = pedido && agora() - new Date(pedido).getTime() < 10 * MIN;
+    if (!v.whatsapp || !recente || pedido === pedidoAtendido) return;
+    if (!sock || !viuQr) return; // espera o canal ficar pronto
+    if (agora() - primeiroQrEm > 20000) { primeiroQrEm = agora(); agendarAbrir(0); return; } // conexão nova para o código durar
+    pedidoAtendido = pedido;
+    try {
+      pareando = true;
+      const codigo = await sock.requestPairingCode(String(v.whatsapp));
+      await situacao('esperando o código', { codigo });
+      log('Código para conectar gerado.');
+    } catch (e) {
+      pareando = false;
+      log('Não consegui gerar o código:', e.message);
+      await situacao('erro ao gerar o código', { codigo: null });
+    }
+  }
+
+  function aoReceber({ messages, type } = {}) {
+    if (type && type !== 'notify') return fila;
+    for (const msg of messages || []) fila = fila.then(() => tratar(msg)).catch((e) => log('Erro ao responder:', e.message));
+    return fila;
+  }
+  async function tratar(msg) {
+    const k = msg && msg.key;
+    if (!k || !k.id || !sock || enviadas.has(k.id)) return;
+    if (!k.fromMe || !ehConversaComigo(k.remoteJid, sock.user)) return; // só a conversa do Cassio com ele mesmo
+    if (!temConteudo(msg.message)) return;
+    const seg = Number(msg.messageTimestamp && msg.messageTimestamp.toNumber ? msg.messageTimestamp.toNumber() : msg.messageTimestamp) || 0;
+    if (seg && agora() / 1000 - seg > 10 * 60) return; // mensagem antiga (chegou ao reconectar)
+    const texto = textoDe(msg.message);
+    if (texto.includes('🤖')) return; // resposta do robô vinda de outro aparelho
+    const { resposta } = await liso('mensagem', { texto });
+    if (!resposta || !sock) return;
+    const r = await sock.sendMessage(numeroDoJid(sock.user.id) + '@s.whatsapp.net', { text: resposta });
+    if (r && r.key && r.key.id) { enviadas.add(r.key.id); if (enviadas.size > 500) enviadas.delete(enviadas.values().next().value); }
+  }
+
+  let timerVer = null;
+  return {
+    aoReceber, tratar, verPedido,
+    _sock: (s) => { sock = s; },
+    iniciar() {
+      log('Robô do LISO ligando...');
+      agendarAbrir(0);
+      timerVer = setInterval(() => { verPedido().catch(() => {}); }, 15000);
+    },
+    async encerrar() {
+      encerrado = true;
+      if (timerVer) clearInterval(timerVer);
+      if (timerAbrir) clearTimeout(timerAbrir);
+      soltar();
+    },
+  };
+}

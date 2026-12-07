@@ -21,6 +21,8 @@ jobs:
         run: node .github/scripts/verificar.mjs
       - name: Testes do robô do WhatsApp (só envia para motorista cadastrado e para o dono)
         run: node --test robo-whatsapp/test/robo.test.js
+      - name: Testes do robô do LISO (Cassio) e das respostas dele
+        run: node --test robo-liso/test/liso.test.js && node .github/scripts/teste-liso.mjs
       - name: Teste do recibo (vai ao motorista quando o pagamento é confirmado, mesmo com a IA desligada)
         run: node .github/scripts/teste-recibo.mjs
       - name: Teste do lembrete do dia do pagamento (12h app, 19h WhatsApp com LEMBRETE)
