@@ -5,6 +5,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { tentarGemini } from "./gemini.ts";
 import { Mp3Encoder } from "npm:@breezystack/lamejs@1.2.7";
 import { decodeBase64, encodeBase64 } from "jsr:@std/encoding@1/base64";
+import { VOZES_RESERVA, vozesDaLista, falarComReserva, pedacos, urlTradutor } from "./voz.js";
 
 function serviceKey() {
   const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -373,7 +374,7 @@ async function atender(t: string): Promise<Any> {
       const resposta = [feitos.length ? `✅ Feito: ${feitos.join("; ")}.` : "", erros.length ? `⚠️ Não consegui: ${erros.join("; ")}. Tente pelo app.` : "", teste ? `Em cerca de 2 minutos, confira a cópia de teste (dados fictícios):\n${teste}\n\nSe estiver certo, responda PUBLICAR e a palavra secreta. Se não, é só não publicar.` : ""].filter(Boolean).join("\n");
       contents.push({ role: "user", parts: [{ text: t }] }, { role: "model", parts: [{ text: resposta }] });
       await salvar(contents, null);
-      return { resposta, envios });
+      return { resposta, envios };
     }
   }
   // qualquer outra mensagem cancela o pedido aberto: um SIM depois não pode fazer algo antigo
@@ -390,7 +391,7 @@ async function atender(t: string): Promise<Any> {
     if (!chamadas.length) {
       const resp = c.parts.map((p: Any) => p.text || "").join("").trim();
       await salvar(contents, null);
-      return { resposta: resp || "Não entendi. Pode explicar de outro jeito?" });
+      return { resposta: resp || "Não entendi. Pode explicar de outro jeito?" };
     }
     const respostas: Any[] = [];
     for (const p of chamadas) {
@@ -402,11 +403,11 @@ async function atender(t: string): Promise<Any> {
     contents.push({ role: "user", parts: respostas });
     if (pedidos.length) {
       await salvar(contents, pedidos);
-      return { resposta: `${pedidos.map((p) => p.resumo).join("\n\n")}\n\nPosso fazer? Responda *SIM* ou *NÃO*.` });
+      return { resposta: `${pedidos.map((p) => p.resumo).join("\n\n")}\n\nPosso fazer? Responda *SIM* ou *NÃO*.` };
     }
   }
   contents.length = 0; await salvar(contents, null);
-  return { resposta: "A IA está sobrecarregada e não consegui resolver agora. Nada foi feito. Tente de novo em alguns minutos." });
+  return { resposta: "A IA está sobrecarregada e não consegui resolver agora. Nada foi feito. Tente de novo em alguns minutos." };
 }
 
 // ---------- áudio: a IA ouve o dono e responde falando (sempre com modelos alternativos). A palavra secreta nunca vale por áudio ----------
@@ -415,21 +416,45 @@ async function transcreve(key: string, a: Any) {
   const achou = await tentarGemini(key, (await secret("gemini_model")) || "gemini-flash-latest", corpo, (j: Any) => { const t = j?.candidates?.[0]?.content?.parts?.map((p: Any) => p.text || "").join("").trim(); return t === undefined ? null : t; }, 35000, 20000);
   return achou ? String(achou.valor).slice(0, 3000) : null;
 }
-async function fala(key: string, texto: string) {
+// todas as vozes do Gemini em rodadas; no limite, a voz gratuita do Google Tradutor (voz.js, pedido da Dara 07/12/2026)
+async function listaDeVozes(key: string) {
+  try {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", { headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return [...VOZES_RESERVA];
+    return vozesDaLista(((await r.json())?.models || []).map((m: Any) => m.name));
+  } catch { return [...VOZES_RESERVA]; }
+}
+async function vozTradutor(texto: string) {
+  const partes: Uint8Array[] = [];
+  for (const p of pedacos(texto)) {
+    const r = await fetch(urlTradutor(p), { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) { console.log("voz do tradutor falhou", r.status); return null; }
+    partes.push(new Uint8Array(await r.arrayBuffer()));
+  }
+  if (!partes.length) return null;
+  const fim = new Uint8Array(partes.reduce((t, p) => t + p.length, 0)); let n = 0;
+  for (const p of partes) { fim.set(p, n); n += p.length; }
+  return encodeBase64(fim);
+}
+async function fala(key: string, texto: string, prazoMs = 60000) {
   const limpo = texto.replace(/[*_~`]/g, "").replace(/https?:\S+/g, "o link que mandei por escrito").trim();
   if (!limpo || limpo.length > 1500) return null;
   const corpo = JSON.stringify({ contents: [{ parts: [{ text: `Leia em português do Brasil, em tom natural e simpático: ${limpo}` }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } } } });
-  const inicio = Date.now();
-  for (const modelo of ["gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts", "gemini-3.5-flash-preview-tts"]) {
-    if (Date.now() - inicio > 40000) break;
-    try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: corpo, signal: AbortSignal.timeout(30000) });
-      if (!r.ok) { console.log("fala falhou", modelo, r.status); continue; }
-      const b = (await r.json())?.candidates?.[0]?.content?.parts?.find((p: Any) => p.inlineData)?.inlineData?.data;
-      if (b) return mp3(decodeBase64(b));
-    } catch (e) { console.log("fala sem resposta", modelo, String(e).slice(0, 100)); }
-  }
-  return null;
+  const r = await falarComReserva({
+    vozes: await listaDeVozes(key),
+    prazoMs,
+    gemini: async (modelo: string, ms: number) => {
+      const x = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: corpo, signal: AbortSignal.timeout(ms) });
+      if (!x.ok) return { status: x.status };
+      const b = (await x.json())?.candidates?.[0]?.content?.parts?.find((p: Any) => p.inlineData)?.inlineData?.data;
+      return b ? { ok: true, pcm: b } : { status: 0 };
+    },
+    tradutor: () => vozTradutor(limpo),
+    log: (...a: unknown[]) => console.log(...a),
+  });
+  if (!r) return null;
+  if (r.origem === "tradutor") console.log("voz: usei a voz gratuita do Google Tradutor");
+  return r.origem === "gemini" ? mp3(decodeBase64(r.pcm)) : r.mp3;
 }
 // o Google devolve som bruto (24 kHz, mono); o WhatsApp toca MP3
 function mp3(pcm: Uint8Array) {
@@ -442,6 +467,7 @@ function mp3(pcm: Uint8Array) {
 }
 
 Deno.serve(async (req) => {
+  const inicioPedido = Date.now();
   try {
     if (req.headers.get("x-cron-token") !== (await secret("cron_token"))) return json({ error: "proibido" }, 403);
     const { texto, audio, falar } = await req.json().catch(() => ({}));
@@ -459,7 +485,8 @@ Deno.serve(async (req) => {
     if (/^\W*(publicar|desfazer)\b/i.test(t)) return json({ resposta: "Publicar e desfazer só valem por escrito, com a palavra secreta. Nunca fale essa palavra em áudio." });
     const r = await atender(t);
     if (!r.resposta) return json(r);
-    const som = await fala(key, r.resposta);
+    // a voz usa o tempo que sobra do pedido (o servidor corta em ~150 s), guardando folga para a voz do Tradutor
+    const som = await fala(key, r.resposta, Math.max(10000, Math.min(60000, 125000 - (Date.now() - inicioPedido))));
     // o que precisa de conferência ou tem link vai também por escrito. Sem som, vai só por escrito
     const escrever = !som || /\bSIM\b|https?:|✅|⚠️/.test(r.resposta);
     return json({ ...r, resposta: escrever ? r.resposta : null, audio_b64: som, transcrito: t });
