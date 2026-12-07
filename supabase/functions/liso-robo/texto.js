@@ -1,9 +1,9 @@
 // LISO: partes sem banco e sem internet (testadas em .github/scripts/teste-liso.mjs).
 
 // pedido da Dara (07/12/2026): toda resposta do robô começa com uma destas, sorteada
-export const SAUDACOES = ['Fala seu liso', 'Quebrado', 'E aí, Ubero', 'Piranguero vei safado', 'Cú de aperta linguiça', 'Vai trabalhar preguiçoso'];
+export const SAUDACOES = ['Fala, seu liso', 'Quebrado', 'E aí, Ubero', 'Piranguero vei safado', 'Cú de aperta linguiça', 'Vai trabalhar, preguiçoso'];
 // e na sexta-feira (horário de Brasília) termina com esta
-export const SEXTA = 'Coitada da Ana, Sua sorte é q ela te banca';
+export const SEXTA = 'Coitada da Ana, sua sorte é que ela te banca.';
 
 export const APPS = ['Uber', '99', 'inDrive', 'iFood', 'Outro'];
 export const TIPOS = ['Gasolina', 'Alimentação', 'Manutenção', 'Lavagem', 'Pedágio', 'Estacionamento', 'Internet / celular'];
@@ -20,10 +20,10 @@ export const dataOk = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s ?? ''));
 // pedido da Dara (07/12/2026): na sexta, depois da frase da Ana, esta pergunta; e se os ganhos de segunda a sexta
 // não somam R$ 2.000, a bronca da meta
 export const PERGUNTA_SEXTA = 'Vai trabalhar amanhã ou vai viajar com o dinheiro da Ana?';
-export const META_SEXTA = 'Não bateu meta, vai ter que rala amanhã seu quebrado!!';
+export const META_SEXTA = 'Não bateu a meta, vai ter que ralar amanhã, seu quebrado!!';
 export const META_SEMANA = 2000;
 // pedido da Dara (07/12/2026): ganho informado no sábado (Brasília) termina com esta
-export const SABADO = 'Liso tem que trabalhar no Sábado mesmo!!';
+export const SABADO = 'Liso tem que trabalhar no sábado mesmo!!';
 export function fraseSabado(agora = new Date()) {
   return new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short' }).format(agora) === 'Sat' ? SABADO : '';
 }
@@ -110,13 +110,14 @@ export function lerSemIA(texto, hoje) {
     const m = p.match(/(r\$\s*)?\d[\d.,]*/i);
     if (!m) continue;
     const valor = valorDe(m[0]);
-    const nome = p.replace(m[0], ' ').replace(/\b(na|no|de|do|da|com|em|reais|real|hoje|fiz|ganhei|gastei|paguei|abasteci)\b/gi, ' ').trim();
+    const nome = p.replace(m[0], ' ').replace(/\b(na|no|de|do|da|com|em|reais|real|hoje|ontem|fiz|ganhei|gastei|paguei|abasteci)\b/gi, ' ').trim();
+    const dia = /\bontem\b/i.test(p) ? ontemDe(hoje) : hoje; // "uber 250 ontem"
     if (!valor) continue;
     const app = app99 ? '99' : appDe(p.replace(m[0], ' '));
-    if (app) ganhos.push({ app, valor, data: hoje });
-    else if (/abasteci/i.test(p)) despesas.push({ tipo: 'Gasolina', valor, data: hoje });
-    else if (!nome || /\b(fiz|ganhei|ganho|ganhos|corrida|corridas|rodei|faturei|apurei)\b/i.test(p)) ganhos.push({ app: null, valor, data: hoje }); // sem aplicativo: Uber
-    else despesas.push({ tipo: tipoDe(nome), valor, data: hoje });
+    if (app) ganhos.push({ app, valor, data: dia });
+    else if (/abasteci/i.test(p)) despesas.push({ tipo: 'Gasolina', valor, data: dia });
+    else if (!nome || /\b(fiz|ganhei|ganho|ganhos|corrida|corridas|rodei|faturei|apurei)\b/i.test(p)) ganhos.push({ app: null, valor, data: dia }); // sem aplicativo: Uber
+    else despesas.push({ tipo: tipoDe(nome), valor, data: dia });
   }
   return { ganhos, despesas };
 }
@@ -138,8 +139,8 @@ export function textoPendente(p) {
   if (p.ganhos.length) linhas.push('*Ganhos*', ...p.ganhos.map((g) => `• ${g.app}: ${brl(g.valor)} (${fmtDia(g.data)})${g.descricao ? ' · ' + g.descricao : ''}`));
   if (p.despesas.length) linhas.push((linhas.length ? '\n' : '') + '*Despesas*', ...p.despesas.map((d) => `• ${d.tipo}: ${brl(d.valor)} (${fmtDia(d.data)})${d.descricao ? ' · ' + d.descricao : ''}`));
   const uber = p.ganhos.some((g) => g.padrao)
-    ? `\n\nVou adicionar como *Uber*. Se foi de outro aplicativo, me diga qual (ex.: _foi 99_ ou _inDrive_).` : '';
-  return `Vou guardar isto:\n${linhas.join('\n')}${uber}\n\nResponda *SIM* para guardar ou *NÃO* para cancelar.`;
+    ? `\n\nVou adicionar como *Uber*. Se foi de outro aplicativo, me diz qual (ex.: _foi 99_ ou _inDrive_).` : '';
+  return `Vou guardar isto:\n${linhas.join('\n')}${uber}\n\nResponde *SIM* para guardar ou *NÃO* para cancelar.`;
 }
 
 function linhasDe(p) {
@@ -150,8 +151,8 @@ function linhasDe(p) {
 }
 // pedido da Dara (07/12/2026): o que ele manda entra direto no app, sem pedir SIM
 export function textoGuardado(p) {
-  const uber = p.ganhos.some((g) => g.padrao) ? '\n\nColoquei como *Uber*. Se foi de outro aplicativo, me diga qual (ex.: _foi 99_ ou _inDrive_).' : '';
-  return `Guardado ✅\n${linhasDe(p)}${uber}\n\nSe errou, mande *remover* (apaga o último) ou _remover uber 250_.`;
+  const uber = p.ganhos.some((g) => g.padrao) ? '\n\nColoquei como *Uber*. Se foi de outro aplicativo, me diz qual (ex.: _foi 99_ ou _inDrive_).' : '';
+  return `Guardado ✅\n${linhasDe(p)}${uber}\n\nSe errou, manda *remover* (apaga o último) ou _remover uber 250_.`;
 }
 
 // "remover", "apaga o último", "remover uber 250", "tira a gasolina 80" -> o que procurar ({} = o último lançado)
@@ -173,14 +174,15 @@ export function pedidoRemover(t) {
 }
 export function textoRemover(x) {
   const p = { ganhos: (x.ganhos || []).map((g) => ({ app: g.app, valor: g.amount, data: g.earning_date })), despesas: (x.despesas || []).map((d) => ({ tipo: d.category, valor: d.amount, data: d.expense_date })) };
-  return `Vou remover do app:\n${linhasDe(p)}\n\nResponda *SIM* para remover ou *NÃO* para manter.`;
+  return `Vou remover do app:\n${linhasDe(p)}\n\nResponde *SIM* para remover ou *NÃO* para manter.`;
 }
 
 export function textoResumo(nome, ganhos, despesas) {
   const tg = ganhos.reduce((a, x) => a + Number(x.amount || 0), 0), td = despesas.reduce((a, x) => a + Number(x.amount || 0), 0);
   const por = {}; ganhos.forEach((x) => { por[x.app] = (por[x.app] || 0) + Number(x.amount || 0); });
   const porD = {}; despesas.forEach((x) => { porD[x.category] = (porD[x.category] || 0) + Number(x.amount || 0); });
-  const l = [`*Resumo ${nome}*`, `Ganhos: ${brl(tg)}${Object.keys(por).length ? ' (' + Object.entries(por).map(([k, v]) => `${k} ${brl(v)}`).join(', ') + ')' : ''}`,
+  const titulo = { hoje: 'de hoje', ontem: 'de ontem', 'nesta semana': 'da semana', 'neste mês': 'do mês' }[nome] || nome;
+  const l = [`*Resumo ${titulo}*`, `Ganhos: ${brl(tg)}${Object.keys(por).length ? ' (' + Object.entries(por).map(([k, v]) => `${k} ${brl(v)}`).join(', ') + ')' : ''}`,
     `Despesas: ${brl(td)}${Object.keys(porD).length ? ' (' + Object.entries(porD).map(([k, v]) => `${k} ${brl(v)}`).join(', ') + ')' : ''}`,
     `${tg - td >= 0 ? 'Sobrou' : 'Faltou'}: ${brl(Math.abs(tg - td))}`];
   return l.join('\n');

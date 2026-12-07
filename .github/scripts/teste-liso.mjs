@@ -64,13 +64,27 @@ const sexta = new Date('2026-12-11T15:00:00Z');
 const fimMeta = t.comSaudacao('corpo', sexta, () => 0, 1999.99);
 assert.ok(fimMeta.endsWith(`${t.SEXTA}\n\n${t.PERGUNTA_SEXTA}\n\n${t.META_SEXTA}`));
 assert.equal(t.PERGUNTA_SEXTA, 'Vai trabalhar amanhã ou vai viajar com o dinheiro da Ana?');
-assert.equal(t.META_SEXTA, 'Não bateu meta, vai ter que rala amanhã seu quebrado!!');
+assert.equal(t.META_SEXTA, 'Não bateu a meta, vai ter que ralar amanhã, seu quebrado!!');
 assert.ok(t.comSaudacao('corpo', sexta, () => 0, 2000).endsWith(t.PERGUNTA_SEXTA)); // bateu: sem a bronca
 assert.ok(!t.comSaudacao('corpo', new Date('2026-12-07T15:00:00Z'), () => 0, 0).includes(t.PERGUNTA_SEXTA)); // segunda: nada disso
 // pedido da Dara (07/12/2026, 4ª): ganho informado no sábado termina com a frase do sábado
-assert.equal(t.SABADO, 'Liso tem que trabalhar no Sábado mesmo!!');
+assert.equal(t.SABADO, 'Liso tem que trabalhar no sábado mesmo!!');
 assert.equal(t.fraseSabado(new Date('2026-12-12T15:00:00Z')), t.SABADO); // sábado
 assert.equal(t.fraseSabado(new Date('2026-12-12T02:30:00Z')), ''); // sexta 23:30 em Brasília
 assert.equal(t.fraseSabado(new Date('2026-12-13T02:30:00Z')), t.SABADO); // sábado 23:30 em Brasília
 assert.equal(t.fraseSabado(new Date('2026-12-07T15:00:00Z')), ''); // segunda
+// revisão de coerência (07/12/2026, pedido da Dara)
+// "uber 250 ontem" (o exemplo do próprio aviso) vai para ontem mesmo sem a IA
+assert.deepEqual(t.lerSemIA('uber 250 ontem, gasolina 80', '2026-12-07').ganhos, [{ app: 'Uber', valor: 250, data: '2026-12-06' }]);
+assert.equal(t.lerSemIA('uber 250 ontem, gasolina 80', '2026-12-07').despesas[0].data, '2026-12-07');
+assert.equal(t.lerSemIA('ontem gastei 50 de gasolina', '2026-12-07').despesas[0].data, '2026-12-06');
+// título do resumo
+assert.ok(t.textoResumo('hoje', [], []).startsWith('*Resumo de hoje*'));
+assert.ok(t.textoResumo('nesta semana', [], []).startsWith('*Resumo da semana*'));
+assert.ok(t.textoResumo('neste mês', [], []).startsWith('*Resumo do mês*'));
+assert.ok(t.textoResumo('ontem', [], []).startsWith('*Resumo de ontem*'));
+// mesmo jeito de falar em todas as mensagens (manda/diz/responde, nunca mande/diga/responda)
+const todas = [t.textoGuardado(sem), t.textoRemover({ ganhos: [{ app: 'Uber', amount: 1, earning_date: h }] }), t.AJUDA, t.avisoOntem('2026-12-06'), t.SEXTA, t.META_SEXTA, t.SABADO].join('\n');
+assert.doesNotMatch(todas, /\b(Mande|mande|diga|Responda|responda|lance)\b/);
+assert.doesNotMatch(todas, /\bq\b/); // "q" abreviado
 console.log('LISO: tudo certo.');

@@ -80,11 +80,11 @@ async function responder(robo: Any, texto: string) {
     return `Certo, troquei para *${novoApp}* ✅\n\n${await resumo(user, "hoje", "hoje", hoje)}`;
   }
   if (!t) return AJUDA;
-  if (trocaApp(t)) return "Não tenho nenhum ganho recente lançado como Uber para trocar. Para corrigir um lançamento, mande *remover* e lance de novo (ex.: _99 120_).";
+  if (trocaApp(t)) return "Não tenho nenhum ganho recente lançado como Uber para trocar. Para corrigir, manda *remover* e lança de novo (ex.: _99 120_).";
   const rem = pedidoRemover(t);
   if (rem) {
     const achados = await acharParaRemover(user, rem);
-    if (!achados.ganhos.length && !achados.despesas.length) return "Não achei esse lançamento. Mande _remover uber 250_ ou _remover gasolina 80_, ou *remover* para apagar o último.";
+    if (!achados.ganhos.length && !achados.despesas.length) return "Não achei esse lançamento. Manda _remover uber 250_ ou _remover gasolina 80_, ou *remover* para apagar o último.";
     await guardarPend({ tipo: "remover", ...achados });
     return textoRemover(achados);
   }
