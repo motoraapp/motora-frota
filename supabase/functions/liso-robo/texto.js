@@ -1,0 +1,120 @@
+// LISO: partes sem banco e sem internet (testadas em .github/scripts/teste-liso.mjs).
+
+// pedido da Dara (07/12/2026): toda resposta do robô começa com uma destas, sorteada
+export const SAUDACOES = ['Fala seu liso', 'Quebrado', 'E aí, Ubero', 'Piranguero vei safado', 'Cú de aperta linguiça', 'Vai trabalhar preguiçoso'];
+// e na sexta-feira (horário de Brasília) termina com esta
+export const SEXTA = 'Coitada da Ana, Sua sorte é q ela te banca';
+
+export const APPS = ['Uber', '99', 'inDrive', 'iFood', 'Outro'];
+export const TIPOS = ['Gasolina', 'Alimentação', 'Manutenção', 'Lavagem', 'Pedágio', 'Estacionamento', 'Internet / celular'];
+
+export const hojeBR = (agora = new Date()) => agora.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+export function ehSexta(agora = new Date()) {
+  return new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short' }).format(agora) === 'Fri';
+}
+export const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+export const fmtDia = (d) => String(d || '').split('-').reverse().join('/');
+const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+export const dataOk = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s ?? ''));
+
+// monta a resposta: saudação + corpo + (sexta) frase da Ana
+export function comSaudacao(corpo, agora = new Date(), sorteio = Math.random) {
+  const s = SAUDACOES[Math.floor(sorteio() * SAUDACOES.length) % SAUDACOES.length];
+  return `${s}! 🤖\n\n${String(corpo || '').trim()}${ehSexta(agora) ? `\n\n${SEXTA}` : ''}`;
+}
+
+// "1.234,56", "250", "R$ 80,5", "80.50" -> número
+export function valorDe(t) {
+  let s = String(t ?? '').replace(/[^\d,.]/g, '');
+  if (!s) return 0;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/\.\d{3}$/.test(s)) s = s.replace(/\./g, '');
+  const n = Number(s);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+}
+
+export function appDe(t) {
+  const n = norm(t).replace(/\s+/g, '');
+  if (!n) return null;
+  if (n.includes('uber')) return 'Uber';
+  if (/(^|\s)99(\s|$)/.test(norm(t)) || n.includes('99pop') || n.includes('noventaenove')) return '99';
+  if (n.includes('indrive') || n.includes('indriver')) return 'inDrive';
+  if (n.includes('ifood')) return 'iFood';
+  return null;
+}
+export function tipoDe(t) {
+  const n = norm(t);
+  if (!n) return null;
+  if (/gasolina|combust|abastec|etanol|alcool|gnv|posto/.test(n)) return 'Gasolina';
+  if (/almoc|janta|lanche|comida|aliment|cafe|marmita/.test(n)) return 'Alimentação';
+  if (/manuten|oficina|mecanic|pneu|oleo|revis|peca/.test(n)) return 'Manutenção';
+  if (/lava/.test(n)) return 'Lavagem';
+  if (/pedagio/.test(n)) return 'Pedágio';
+  if (/estacion/.test(n)) return 'Estacionamento';
+  if (/internet|celular|credito|recarga|chip/.test(n)) return 'Internet / celular';
+  const t2 = String(t).trim();
+  return t2 ? t2.charAt(0).toUpperCase() + t2.slice(1, 40) : null;
+}
+
+export function ehSim(t) { return /^(sim|s|ss|isso|pode|confirmo|ok|blz|beleza|manda|bora)[!. ]*$/.test(norm(t)); }
+export function ehNao(t) { return /^(nao|n|cancela|cancelar|errado|esquece)[!. ]*$/.test(norm(t)); }
+
+// período de um resumo: hoje, ontem, semana, mês (padrão: hoje)
+export function periodoDe(t, hoje) {
+  const n = norm(t);
+  const d = new Date(hoje + 'T12:00:00Z');
+  const iso = (x) => x.toISOString().slice(0, 10);
+  if (/ontem/.test(n)) { d.setUTCDate(d.getUTCDate() - 1); return { inicio: iso(d), fim: iso(d), nome: 'ontem' }; }
+  if (/semana/.test(n)) { const dow = (d.getUTCDay() + 6) % 7; const i = new Date(d); i.setUTCDate(d.getUTCDate() - dow); return { inicio: iso(i), fim: hoje, nome: 'nesta semana' }; }
+  if (/mes|mês/.test(n)) return { inicio: hoje.slice(0, 8) + '01', fim: hoje, nome: 'neste mês' };
+  return { inicio: hoje, fim: hoje, nome: 'hoje' };
+}
+export function ehResumo(t) { return /\b(quanto|resumo|saldo|total|relatorio|fiz|ganhei|gastei)\b/.test(norm(t)) && !/\d/.test(String(t)); }
+
+// leitura simples, sem IA: cada pedaço "uber 250", "gasolina 80" (separados por vírgula, "e" ou linha)
+export function lerSemIA(texto, hoje) {
+  const ganhos = [], despesas = [];
+  const partes = String(texto || '').split(/\n|,(?!\d)|;|\be\b/i).map((p) => p.trim()).filter(Boolean);
+  for (let p of partes) {
+    let app99 = false;
+    const c = p.match(/^(?:na\s+|no\s+)?99\s+(?=\D*\d)/i); // "99 80": o 99 é o aplicativo
+    if (c) { app99 = true; p = p.slice(c[0].length); }
+    const m = p.match(/(r\$\s*)?\d[\d.,]*/i);
+    if (!m) continue;
+    const valor = valorDe(m[0]);
+    const nome = p.replace(m[0], ' ').replace(/\b(na|no|de|do|da|com|em|reais|real|hoje|fiz|ganhei|gastei|paguei|abasteci)\b/gi, ' ').trim();
+    if (!valor) continue;
+    const app = app99 ? '99' : appDe(p.replace(m[0], ' '));
+    if (app) ganhos.push({ app, valor, data: hoje });
+    else if (/abasteci/i.test(p)) despesas.push({ tipo: 'Gasolina', valor, data: hoje });
+    else if (nome) despesas.push({ tipo: tipoDe(nome), valor, data: hoje });
+  }
+  return { ganhos, despesas };
+}
+
+// confere o que a IA devolveu: só entra o que tem valor, nome e data válida (nunca depois de hoje)
+export function limpar(l, hoje) {
+  const dia = (d) => (dataOk(d) && d <= hoje ? d : hoje);
+  const ganhos = (l?.ganhos || []).map((g) => ({ app: appDe(g.app) || (String(g.app || '').trim() ? String(g.app).trim().slice(0, 30) : 'Outro'), valor: valorDe(g.valor), data: dia(g.data), descricao: g.descricao ? String(g.descricao).slice(0, 200) : null })).filter((g) => g.valor > 0 && g.valor < 100000);
+  const despesas = (l?.despesas || []).map((d) => ({ tipo: tipoDe(d.tipo) || 'Outros', valor: valorDe(d.valor), data: dia(d.data), descricao: d.descricao ? String(d.descricao).slice(0, 200) : null })).filter((d) => d.valor > 0 && d.valor < 100000);
+  return { ganhos, despesas };
+}
+
+export function textoPendente(p) {
+  const linhas = [];
+  if (p.ganhos.length) linhas.push('*Ganhos*', ...p.ganhos.map((g) => `• ${g.app}: ${brl(g.valor)} (${fmtDia(g.data)})${g.descricao ? ' · ' + g.descricao : ''}`));
+  if (p.despesas.length) linhas.push((linhas.length ? '\n' : '') + '*Despesas*', ...p.despesas.map((d) => `• ${d.tipo}: ${brl(d.valor)} (${fmtDia(d.data)})${d.descricao ? ' · ' + d.descricao : ''}`));
+  return `Vou guardar isto:\n${linhas.join('\n')}\n\nResponda *SIM* para guardar ou *NÃO* para cancelar.`;
+}
+
+export function textoResumo(nome, ganhos, despesas) {
+  const tg = ganhos.reduce((a, x) => a + Number(x.amount || 0), 0), td = despesas.reduce((a, x) => a + Number(x.amount || 0), 0);
+  const por = {}; ganhos.forEach((x) => { por[x.app] = (por[x.app] || 0) + Number(x.amount || 0); });
+  const porD = {}; despesas.forEach((x) => { porD[x.category] = (porD[x.category] || 0) + Number(x.amount || 0); });
+  const l = [`*Resumo ${nome}*`, `Ganhos: ${brl(tg)}${Object.keys(por).length ? ' (' + Object.entries(por).map(([k, v]) => `${k} ${brl(v)}`).join(', ') + ')' : ''}`,
+    `Despesas: ${brl(td)}${Object.keys(porD).length ? ' (' + Object.entries(porD).map(([k, v]) => `${k} ${brl(v)}`).join(', ') + ')' : ''}`,
+    `${tg - td >= 0 ? 'Sobrou' : 'Faltou'}: ${brl(Math.abs(tg - td))}`];
+  return l.join('\n');
+}
+
+export const AJUDA = 'Me manda assim:\n• *uber 250* ou *99 120* para ganho\n• *gasolina 80* ou *almoço 25* para despesa\n• Pode mandar vários juntos: _uber 250, 99 80, gasolina 100_\n• *resumo*, *resumo da semana* ou *resumo do mês* para ver quanto fez\n\nTudo aparece no app: https://motoraapp.github.io/motora-frota/liso/';

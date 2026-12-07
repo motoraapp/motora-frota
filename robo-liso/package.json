@@ -1,0 +1,11 @@
+{
+  "name": "robo-liso",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Robô do LISO: o Cassio anota ganhos e despesas na conversa com ele mesmo no WhatsApp; o robô responde e guarda.",
+  "main": "robo.js",
+  "scripts": { "start": "node robo.js", "test": "node --test" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "baileys": "7.0.0-rc14", "pino": "^9.6.0" }
+}

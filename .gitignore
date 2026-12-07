@@ -4,3 +4,6 @@ android/app/build/
 ar/caixa/node_modules/
 .superpowers/
 build/
+robo-liso/config.json
+robo-liso/sessao/
+robo-liso/node_modules/
