@@ -18,6 +18,9 @@ for (const pasta of fs.readdirSync(raiz)) {
   for (const arq of fs.readdirSync(dir).filter((a) => /\.(ts|js)$/.test(a))) {
     const nome = `${pasta}/${arq}`;
     let codigo = fs.readFileSync(path.join(dir, arq), 'utf8');
+    // acento corrompido (UTF-8 lido como Windows-1252): o liso-robo foi publicado assim em 07/12/2026
+    const torto = codigo.split('\n').findIndex((l) => /Ã[ -¿]|â€|ðŸ/.test(l));
+    if (torto >= 0) { erros.push(`${nome}: acento corrompido na linha ${torto + 1}`); continue; }
     try {
       if (arq.endsWith('.ts')) codigo = stripTypeScriptTypes(codigo);
       const f = path.join(tmp, `${pasta}-${arq}`.replace(/\.ts$/, '.mjs').replace(/\.js$/, '.mjs'));

@@ -23,7 +23,7 @@ jobs:
         run: node --test robo-whatsapp/test/robo.test.js
       - name: Testes do robô do LISO (Cassio) e das respostas dele
         run: node --test robo-liso/test/liso.test.js && node .github/scripts/teste-liso.mjs
-      - name: Teste da voz dos robôs (todas as vozes do Gemini e, no limite, a voz gratuita do Google Tradutor)
+      - name: Teste da voz dos robôs (só vozes do Gemini com cota gratuita, sem Google Tradutor)
         run: node .github/scripts/teste-voz.mjs
       - name: Sintaxe de todas as funções do Supabase (nada quebrado antes de publicar)
         run: node .github/scripts/teste-sintaxe-funcoes.mjs
