@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { chaveFone, lerComando, escolher, extensao, saudacao, foneBonito, escolherConversa, ofertaVeiculo, valoresConferem, promptCliente, chaveContato, decidirVez, textoDara, avisoDaraValido, promptDara, lerDecisao, textoDaraSim, textoDaraMotorista, nivelPorPalavras, lerNivel } from '../../supabase/functions/motora-robo/comandos.ts';
+import { chaveFone, lerComando, escolher, extensao, saudacao, foneBonito, escolherConversa, ofertaVeiculo, valoresConferem, promptCliente, chaveContato, textoDara, avisoDaraValido, promptDara, lerDecisao, textoDaraSim, textoDaraMotorista, nivelPorPalavras, lerNivel } from '../../supabase/functions/motora-robo/comandos.ts';
 import { tentarGemini } from '../../supabase/functions/motora-push/gemini.ts';
 import { textoDe, contatoOculto, ehDoRobo, criarRobo, empacotar, abrirPacote, numeroBR, mascarar, soBrasil, separarPix } from '../nucleo.js';
 
@@ -14,7 +14,7 @@ const CREDS = '{"account":{},"me":{"id":"x"}}';
 
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
 
-function montar({ sessao = null, rotas = {}, papel } = {}) {
+function montar({ sessao = null, rotas = {} } = {}) {
   let agora = 1_800_000_000_000, seq = 0;
   const timers = new Map(), esperas = [];
   const relogio = {
@@ -46,7 +46,6 @@ function montar({ sessao = null, rotas = {}, papel } = {}) {
     if (rotas[b.acao]) return rotas[b.acao](resp, b);
     if (b.acao === 'pendentes') return resp(200, st.pendentes);
     if (b.acao === 'permitidos') return resp(200, { chaves: PERMITIDOS.map(chaveFone) });
-    if (b.acao === 'vez') return resp(200, { vez: true });
     if (b.acao === 'parear_ver') return resp(200, st.parear);
     if (b.acao === 'sessao_enviar') return resp(200, { url: 'https://guardar/123456789012?token=x' });
     if (b.acao === 'sessao_baixar') return st.sessao ? resp(200, { url: 'https://baixar/1' }) : resp(404, { error: 'não' });
@@ -68,7 +67,7 @@ function montar({ sessao = null, rotas = {}, papel } = {}) {
     },
   };
   const pastaBase = fs.mkdtempSync(path.join(os.tmpdir(), 'robo-t-'));
-  const robo = criarRobo({ baileys, logger: {}, qrcode: { toDataURL: async (q) => 'data:' + q }, chave: 'k', papel, fetchFn, pastaBase, relogio, aleatorio: () => 0.5, log: (t) => logs.push(t) });
+  const robo = criarRobo({ baileys, logger: {}, qrcode: { toDataURL: async (q) => 'data:' + q }, chave: 'k', fetchFn, pastaBase, relogio, aleatorio: () => 0.5, log: (t) => logs.push(t) });
   const qr = (s = sockets.at(-1)) => s.ev.emit('connection.update', { qr: 'QR' });
   const abre = (s = sockets.at(-1)) => s.ev.emit('connection.update', { connection: 'open' });
   const cai = (c, s = sockets.at(-1)) => s.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: c === undefined ? new Error('x') : Object.assign(new Error('x'), { output: { statusCode: c } }) } });
@@ -715,120 +714,6 @@ test('atendimento: valores de quem quer alugar', () => {
   assert.match(promptCliente([], ['oi']), /Nenhum carro disponível/);
 });
 
-// ---------- pedido do dono (06/12/2026): de minuto em minuto o robô confere a última mensagem do dono e responde ----------
-const DONO = '5562992661879@s.whatsapp.net';
-const comDono = (r) => r(200, { chaves: PERMITIDOS.map(chaveFone), dono: chaveFone('5562992661879') });
-test('dono: a última mensagem dele é respondida na conferência de 1 em 1 minuto', async () => {
-  const t = await ligado({ permitidos: comDono, atendimento: (r, b) => r(200, { tratado: true, resposta: 'Resposta para: ' + b.texto }) });
-  await receber(t, texto('quanto recebi hoje?', 'D1', DONO));
-  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
-  assert.deepEqual(acoes(t, 'atendimento').map((a) => a.texto), ['quanto recebi hoje?']);
-  assert.deepEqual(t.sockets[0].enviadas, [[DONO, '🤖 Resposta para: quanto recebi hoje?']]);
-});
-test('dono: várias mensagens no mesmo minuto, só a última é respondida, e uma vez só', async () => {
-  const t = await ligado({ permitidos: comDono, atendimento: (r, b) => r(200, { tratado: true, resposta: 'ok ' + b.texto }) });
-  await receber(t, texto('primeira', 'D1', DONO), texto('segunda', 'D2', DONO));
-  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
-  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
-  assert.deepEqual(acoes(t, 'atendimento').map((a) => a.texto), ['segunda']);
-  assert.equal(t.sockets[0].enviadas.length, 1);
-});
-test('dono: CONFIRMAR de comprovante também é respondido', async () => {
-  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: false }), mensagem: (r) => r(200, { resposta: '✅ Confirmado' }) });
-  await receber(t, texto('CONFIRMAR', 'D3', DONO));
-  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
-  assert.deepEqual(t.sockets[0].enviadas, [[DONO, '🤖 ✅ Confirmado']]);
-});
-test('dono: o laço de 1 minuto está ligado ao iniciar', async () => {
-  const t = montar({ rotas: { permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'Oi' }) } });
-  t.robo.iniciar(); await t.avancar(1000); t.abre(); await t.flush();
-  await receber(t, texto('oi', 'D4', DONO));
-  await t.avancar(70000);
-  assert.deepEqual(t.sockets.at(-1).enviadas, [[DONO, '🤖 Oi']]);
-  await t.robo.encerrar();
-});
-test('dono: toda mensagem do robô para o dono começa com 🤖; para motorista nada muda', async () => {
-  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'Resposta' }) });
-  const conteudos = []; t.sockets[0].sendMessage = async (j, c) => { conteudos.push([j, c]); };
-  await receber(t, texto('oi', 'D9', DONO));
-  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
-  t.st.pendentes = { ativo: true, mensagens: [
-    { id: 'a', nome: 'dono', telefones: ['62992661879'], texto: 'Comprovante', imagem_url: 'https://x/a.jpg' },
-    { id: 'b', nome: 'dono', telefones: ['62992661879'], texto: '🤖 Já marcado' },
-    { id: 'c', nome: 'Ygor', telefones: ['62911112222'], texto: 'Pix novo' },
-  ] };
-  { const p = t.robo.ciclo(); await t.avancar(800000); await p; }
-  assert.deepEqual(conteudos.map(([, c]) => c.text ?? c.caption), ['🤖 Resposta', '🤖 Comprovante', '🤖 Já marcado', 'Pix novo']);
-});
-test('dono: se a última mensagem da conversa é do robô, ele não responde', async () => {
-  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'x' }) });
-  const doRobo = { key: { id: '3EB04D4F5241AAAA', remoteJid: DONO, fromMe: true }, messageTimestamp: agoraSeg(), message: { conversation: 'aviso' } };
-  await receber(t, texto('oi', 'D6', DONO), doRobo);
-  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
-  assert.equal(acoes(t, 'atendimento').length, 0);
-  assert.equal(t.sockets[0].enviadas.length, 0);
-});
-test('dono: aviso da fila enviado ao dono depois da mensagem dele também conta como última do robô', async () => {
-  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'x' }) });
-  await receber(t, texto('oi', 'D7', DONO));
-  t.st.pendentes = { ativo: true, mensagens: [{ id: 'm', nome: 'dono', telefones: ['62992661879'], texto: 'Aviso' }] };
-  { const p = t.robo.ciclo(); await t.avancar(400000); await p; }
-  t.st.pendentes = { ativo: true, mensagens: [] };
-  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
-  assert.equal(acoes(t, 'atendimento').length, 0);
-  assert.deepEqual(t.sockets[0].enviadas.map((e) => e[1]), ['🤖 Aviso']);
-});
-test('dono: mensagem do dono depois da do robô é respondida', async () => {
-  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'Resposta' }) });
-  const doRobo = { key: { id: '3EB04D4F5241BBBB', remoteJid: DONO, fromMe: true }, messageTimestamp: agoraSeg() - 5, message: { conversation: 'aviso' } };
-  await receber(t, doRobo, texto('e agora?', 'D8', DONO));
-  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
-  assert.deepEqual(t.sockets[0].enviadas, [[DONO, '🤖 Resposta']]);
-});
-// o número da locadora é o do dono: ele escreve na conversa "comigo mesmo" e o WhatsApp marca como enviada por ele (fromMe)
-const souEu = (t) => { t.sockets[0].user = { id: '5562992661879:7@s.whatsapp.net', lid: '777888999:7@lid' }; };
-const minha = (txt, id, jid = DONO) => ({ key: { id, remoteJid: jid, fromMe: true }, messageTimestamp: agoraSeg(), message: { conversation: txt } });
-test('dono: mensagem para mim mesmo (mesmo número da locadora) é respondida na mesma conversa', async () => {
-  const t = await ligado({ permitidos: comDono, atendimento: (r, b) => r(200, { tratado: true, resposta: 'Resposta para: ' + b.texto }) });
-  souEu(t);
-  await receber(t, minha('quanto recebi hoje?', 'EU1'));
-  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
-  assert.deepEqual(acoes(t, 'atendimento').map((a) => a.texto), ['quanto recebi hoje?']);
-  assert.deepEqual(t.sockets[0].enviadas, [[DONO, '🤖 Resposta para: quanto recebi hoje?']]);
-});
-test('dono: conversa comigo mesmo pelo endereço escondido (@lid) também é respondida', async () => {
-  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'Oi' }) });
-  souEu(t);
-  await receber(t, minha('oi', 'EU2', '777888999@lid'));
-  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
-  assert.deepEqual(t.sockets[0].enviadas, [[DONO, '🤖 Oi']]);
-});
-test('dono: o que o dono manda para motorista pelo número da locadora não é lido', async () => {
-  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'x' }) });
-  souEu(t);
-  await receber(t, minha('seu Pix vence hoje', 'EU3', FONE));
-  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
-  assert.equal(acoes(t, 'atendimento').length, 0);
-  assert.equal(t.sockets[0].enviadas.length, 0);
-});
-test('dono: resposta do robô na conversa comigo mesmo não é respondida de novo', async () => {
-  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'x' }) });
-  souEu(t);
-  await receber(t, minha('oi', 'EU4'), minha('🤖 resposta', '3EB04D4F5241CCCC'));
-  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
-  assert.equal(acoes(t, 'atendimento').length, 0);
-});
-test('dono: mensagem de motorista continua sem leitura, e sem saber quem é o dono nada é lido', async () => {
-  const t = await ligado({ permitidos: comDono, atendimento: (r) => r(200, { tratado: true, resposta: 'x' }) });
-  await receber(t, texto('oi', 'M1', FONE));
-  { const pd = t.robo.conferirDono(); await t.avancar(20000); await pd; }
-  const v = await ligado({ atendimento: (r) => r(200, { tratado: true, resposta: 'x' }) }); // função antiga, sem o campo "dono"
-  await receber(v, texto('oi', 'D5', DONO));
-  { const pd = v.robo.conferirDono(); await v.avancar(20000); await pd; }
-  assert.equal(acoes(t, 'atendimento').length + acoes(v, 'atendimento').length, 0);
-  assert.equal(t.sockets[0].enviadas.length + v.sockets[0].enviadas.length, 0);
-});
-
 // ---------- pedido do dono (04/12/2026): o robô só manda mensagem para motorista cadastrado e para o dono ----------
 const ESTRANHO = '5562966667777@s.whatsapp.net', DARA = '5562900000000';
 test('só motorista e dono: mensagem da fila para número de fora não sai', async () => {
@@ -900,96 +785,4 @@ test('proteção: "digitando..." antes de enviar e freio quando o WhatsApp encer
   t.estado.creds.me = { id: 'x' }; t.estado.creds.account = {};
   t.cai(401); await t.flush();
   assert.equal(acoes(t, 'freio').length, 1);
-});
-
-// ---------- robô reserva no Positivo (pedido do dono, 06/12/2026) ----------
-const MINUTO = 60_000;
-const vez = (v) => ({ vez: (resp) => { if (v.erro) throw new Error('sem rede'); return resp(v.status || 200, { vez: v.vez }); } });
-
-test('servidor: reserva só assume depois de 3 min sem sinal do principal, e nunca sem ter visto o principal', () => {
-  const agora = 10 * MINUTO;
-  const d = (principal) => decidirVez({ papel: 'reserva', ligado: false, principal, reserva: null, agora }).vez;
-  assert.equal(d(null), false);
-  assert.equal(d({ em: agora - 2 * MINUTO }), false);
-  assert.equal(d({ em: agora - 4 * MINUTO }), true);
-});
-
-test('servidor: principal que volta espera a reserva soltar a conexão (nunca os dois juntos)', () => {
-  const agora = 10 * MINUTO, principal = { em: agora };
-  const p = (reserva) => decidirVez({ papel: 'principal', ligado: false, principal: null, reserva, agora }).vez;
-  assert.equal(p({ em: agora - MINUTO, ativo: true }), false);
-  assert.equal(p({ em: agora - MINUTO, ativo: false }), true);
-  assert.equal(p({ em: agora - 4 * MINUTO, ativo: true }), true); // reserva sumiu
-  const parando = decidirVez({ papel: 'reserva', ligado: true, principal, reserva: null, agora });
-  assert.deepEqual(parando, { vez: false, ativo: true }); // manda parar, mas ainda segura até confirmar
-  assert.deepEqual(decidirVez({ papel: 'reserva', ligado: false, principal, reserva: null, agora }), { vez: false, ativo: false });
-});
-
-test('reserva em espera: não conecta no WhatsApp nem mexe na fila do MOTORA', async () => {
-  const t = montar({ papel: 'reserva', rotas: vez({ vez: false }) });
-  t.robo.iniciar(); await t.avancar(30 * MINUTO);
-  assert.equal(t.sockets.length, 0);
-  assert.deepEqual([...new Set(t.chamadas.map((c) => c.acao))], ['vez']);
-  assert.equal(t.chamadas[0].papel, 'reserva');
-  await t.robo.encerrar();
-});
-
-test('reserva assume e solta quando o principal volta (guardando a conexão antes)', async () => {
-  const v = { vez: true };
-  const t = montar({ papel: 'reserva', rotas: vez(v) });
-  t.robo.iniciar(); await t.avancar(1000);
-  assert.equal(t.sockets.length, 1);
-  t.estado.creds.account = {}; t.estado.creds.me = { id: 'x' };
-  fs.writeFileSync(path.join(t.robo.PASTA, 'creds.json'), CREDS);
-  t.abre(); await t.flush();
-  assert.equal(t.robo.conectado, true);
-  v.vez = false; const guardadas = t.puts.length;
-  await t.avancar(31_000);
-  assert.equal(t.robo.conectado, false);
-  assert.equal(t.sockets[0].ended, true);
-  assert.equal(t.puts.length, guardadas + 1);
-  assert.equal(acoes(t, 'vez').at(-1).ligado, false);
-  await t.avancar(30 * MINUTO);
-  assert.equal(t.sockets.length, 1);
-  await t.robo.encerrar();
-});
-
-test('principal sem falar com o MOTORA há 2 min solta o WhatsApp (a reserva vai assumir) e volta depois', async () => {
-  const v = { vez: true };
-  const t = montar({ rotas: vez(v) });
-  t.robo.iniciar(); await t.avancar(1000); t.abre(); await t.flush();
-  v.erro = true; await t.avancar(60_000);
-  assert.equal(t.robo.conectado, true); // um tropeço curto não derruba
-  await t.avancar(90_000);
-  assert.equal(t.robo.conectado, false);
-  assert.equal(t.sockets[0].ended, true);
-  v.erro = false; await t.avancar(31_000);
-  assert.equal(t.sockets.length, 2);
-  await t.robo.encerrar();
-});
-
-test('função antiga no servidor: o principal segue funcionando e a reserva fica parada', async () => {
-  const antiga = vez({ status: 400 });
-  const p = montar({ rotas: antiga }); p.robo.iniciar(); await p.avancar(1000);
-  assert.equal(p.sockets.length, 1);
-  const r = montar({ papel: 'reserva', rotas: antiga }); r.robo.iniciar(); await r.avancar(5 * MINUTO);
-  assert.equal(r.sockets.length, 0);
-  await p.robo.encerrar(); await r.robo.encerrar();
-});
-
-test('PC que dormiu não grava a conexão velha por cima da que a reserva guardou', async () => {
-  for (const resposta of [false, true]) { // reserva ainda usando, ou já soltou
-    const v = { vez: true };
-    const t = montar({ rotas: vez(v) });
-    t.robo.iniciar(); await t.avancar(1000);
-    t.estado.creds.account = {}; t.estado.creds.me = { id: 'x' };
-    fs.writeFileSync(path.join(t.robo.PASTA, 'creds.json'), CREDS);
-    t.abre(); await t.flush();
-    const real = t.relogio.agora; t.relogio.agora = () => real() + 10 * MINUTO; // acordou 10 min depois
-    v.vez = resposta; await t.robo.verVez(); await t.flush();
-    assert.equal(t.sockets[0].ended, true);
-    assert.equal(t.puts.length, 0);
-    assert.equal(t.sockets.length, resposta ? 2 : 1); // com a vez, reabre pela cópia guardada
-    await t.robo.encerrar();
-  }
 });
