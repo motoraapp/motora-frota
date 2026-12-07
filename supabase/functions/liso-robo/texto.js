@@ -124,6 +124,40 @@ export function textoPendente(p) {
   return `Vou guardar isto:\n${linhas.join('\n')}${uber}\n\nResponda *SIM* para guardar ou *NÃO* para cancelar.`;
 }
 
+function linhasDe(p) {
+  const linhas = [];
+  if (p.ganhos.length) linhas.push('*Ganhos*', ...p.ganhos.map((g) => `• ${g.app}: ${brl(g.valor)} (${fmtDia(g.data)})${g.descricao ? ' · ' + g.descricao : ''}`));
+  if (p.despesas.length) linhas.push((linhas.length ? '\n' : '') + '*Despesas*', ...p.despesas.map((d) => `• ${d.tipo}: ${brl(d.valor)} (${fmtDia(d.data)})${d.descricao ? ' · ' + d.descricao : ''}`));
+  return linhas.join('\n');
+}
+// pedido da Dara (07/12/2026): o que ele manda entra direto no app, sem pedir SIM
+export function textoGuardado(p) {
+  const uber = p.ganhos.some((g) => g.padrao) ? '\n\nColoquei como *Uber*. Se foi de outro aplicativo, me diga qual (ex.: _foi 99_ ou _inDrive_).' : '';
+  return `Guardado ✅\n${linhasDe(p)}${uber}\n\nSe errou, mande *remover* (apaga o último) ou _remover uber 250_.`;
+}
+
+// "remover", "apaga o último", "remover uber 250", "tira a gasolina 80" -> o que procurar ({} = o último lançado)
+export function pedidoRemover(t) {
+  const s = String(t ?? '').trim();
+  const m = s.match(/^(remove|remover|remova|apaga|apagar|apague|exclui|excluir|exclua|tira|tirar|tire|deleta|deletar)\b\s*/i);
+  if (!m) return null;
+  const resto = s.slice(m[0].length).replace(/^(o|a|os|as)\s+/i, '').trim();
+  const r = {};
+  const app99 = /^(na\s+|no\s+)?99\s+(?=\d)/i.test(resto), semApp = resto.replace(/^(na\s+|no\s+)?99\s+(?=\d)/i, '');
+  const valor = semApp.match(/\d[\d.,]*/);
+  const vazias = new Set(['ultimo', 'ultima', 'lancamento', 'de', 'da', 'do', 'na', 'no', 'reais', 'r$', 'o', 'a']);
+  const nome = semApp.replace(valor ? valor[0] : '', ' ').split(/\s+/).filter((w) => w && !vazias.has(norm(w))).join(' ');
+  const app = app99 ? '99' : appDe(nome);
+  if (app) r.app = app;
+  else if (nome) r.tipo = tipoDe(nome);
+  if (valor) r.valor = valorDe(valor[0]);
+  return r;
+}
+export function textoRemover(x) {
+  const p = { ganhos: (x.ganhos || []).map((g) => ({ app: g.app, valor: g.amount, data: g.earning_date })), despesas: (x.despesas || []).map((d) => ({ tipo: d.category, valor: d.amount, data: d.expense_date })) };
+  return `Vou remover do app:\n${linhasDe(p)}\n\nResponda *SIM* para remover ou *NÃO* para manter.`;
+}
+
 export function textoResumo(nome, ganhos, despesas) {
   const tg = ganhos.reduce((a, x) => a + Number(x.amount || 0), 0), td = despesas.reduce((a, x) => a + Number(x.amount || 0), 0);
   const por = {}; ganhos.forEach((x) => { por[x.app] = (por[x.app] || 0) + Number(x.amount || 0); });
@@ -134,4 +168,4 @@ export function textoResumo(nome, ganhos, despesas) {
   return l.join('\n');
 }
 
-export const AJUDA = 'Me manda assim:\n• *uber 250* ou *99 120* para ganho\n• *gasolina 80* ou *almoço 25* para despesa\n• Pode mandar vários juntos: _uber 250, 99 80, gasolina 100_\n• *resumo*, *resumo da semana* ou *resumo do mês* para ver quanto fez\n\nTudo aparece no app: https://motoraapp.github.io/motora-frota/liso/';
+export const AJUDA = 'Me manda assim:\n• *uber 250* ou *99 120* para ganho\n• *gasolina 80* ou *almoço 25* para despesa\n• Pode mandar vários juntos: _uber 250, 99 80, gasolina 100_\n• *resumo*, *resumo da semana* ou *resumo do mês* para ver quanto fez\n• *remover* apaga o último lançamento, ou _remover uber 250_\n\nTudo aparece no app: https://motoraapp.github.io/motora-frota/liso/';

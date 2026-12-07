@@ -1,12 +1,12 @@
 // LISO (07/12/2026, pedido da Dara): ponte entre o robô de WhatsApp do Cassio (robo-liso, no PC) e o banco.
 // O robô se identifica pela chave (x-chave; no banco só o sha256, em liso_robo.chave_hash) e só mexe nos dados dessa pessoa.
 // Ações: "ver" (número cadastrado e pedido de código), "situacao" (o robô conta como está), "mensagem" (texto -> resposta).
-// Lançar ganho/despesa nunca grava direto: monta o resumo e só guarda com o SIM (igual ao do dono no MOTORA).
+// Pedido da Dara (07/12/2026): ganho e despesa entram direto no app, sem SIM; remover pede SIM antes de apagar.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { tentarGemini } from "./gemini.ts";
 import { Mp3Encoder } from "npm:@breezystack/lamejs@1.2.7";
 import { decodeBase64, encodeBase64 } from "jsr:@std/encoding@1/base64";
-import { comSaudacao, hojeBR, lerSemIA, limpar, textoPendente, textoResumo, periodoDe, ehResumo, ehSim, ehNao, trocaApp, aplicarApp, AJUDA, APPS, TIPOS, dataOk } from "./texto.js";
+import { comSaudacao, hojeBR, lerSemIA, limpar, textoGuardado, textoRemover, pedidoRemover, textoResumo, periodoDe, ehResumo, ehSim, ehNao, trocaApp, AJUDA, APPS, TIPOS } from "./texto.js";
 
 function serviceKey() {
   const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -25,7 +25,7 @@ async function sha256(t: string) {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
-const PENDENTE_MIN = 30; // lançamento sem SIM expira
+const PENDENTE_MIN = 30; // pedido de remover (ou troca de app) expira
 
 // a IA entende frases soltas ("hoje fiz 250 na uber e abasteci 100"); se falhar, vale a leitura simples
 async function lerComIA(texto: string, hoje: string) {
@@ -57,35 +57,72 @@ async function resumo(user: string, texto: string, periodo: string | null, hoje:
 async function responder(robo: Any, texto: string) {
   const user = robo.user_id, hoje = hojeBR();
   const t = String(texto || "").trim();
+  // pendente (30 min): {tipo:"remover", ganhos, despesas} espera o SIM; {tipo:"app", ids} = ganhos que entraram como Uber sem ele dizer
   const pend = robo.pendente && robo.pendente_em && Date.now() - new Date(robo.pendente_em).getTime() < PENDENTE_MIN * 60000 ? robo.pendente : null;
-  if (pend && ehSim(t)) {
-    const g = (pend.ganhos || []).map((x: Any) => ({ user_id: user, app: x.app, amount: x.valor, earning_date: x.data, description: x.descricao, origem: "whatsapp" }));
-    const d = (pend.despesas || []).map((x: Any) => ({ user_id: user, category: x.tipo, amount: x.valor, expense_date: x.data, description: x.descricao, origem: "whatsapp" }));
-    if (g.length) { const { error } = await admin.from("liso_ganhos").insert(g); if (error) throw error; }
-    if (d.length) { const { error } = await admin.from("liso_despesas").insert(d); if (error) throw error; }
-    await admin.from("liso_robo").update({ pendente: null, pendente_em: null }).eq("user_id", user);
-    return `Guardado ✅\n\n${await resumo(user, "hoje", "hoje", hoje)}`;
+  const guardarPend = (p: Any) => admin.from("liso_robo").update({ pendente: p, pendente_em: p ? new Date().toISOString() : null }).eq("user_id", user);
+  if (pend?.tipo === "remover") {
+    if (ehSim(t)) {
+      const ig = (pend.ganhos || []).map((x: Any) => x.id), id = (pend.despesas || []).map((x: Any) => x.id);
+      if (ig.length) { const { error } = await admin.from("liso_ganhos").delete().eq("user_id", user).in("id", ig); if (error) throw error; }
+      if (id.length) { const { error } = await admin.from("liso_despesas").delete().eq("user_id", user).in("id", id); if (error) throw error; }
+      await guardarPend(null);
+      return `Removido ✅\n\n${await resumo(user, "hoje", "hoje", hoje)}`;
+    }
+    await guardarPend(null);
+    if (ehNao(t)) return "Certo, não removi nada.";
+    // outra mensagem: o pedido de remover cai e a mensagem segue normal
   }
-  const novoApp = pend && (pend.ganhos || []).some((g: Any) => g.padrao) ? trocaApp(t) : null;
-  if (pend && novoApp) {
-    const lanc = aplicarApp(pend, novoApp);
-    await admin.from("liso_robo").update({ pendente: lanc, pendente_em: new Date().toISOString() }).eq("user_id", user);
-    return `Certo, troquei para *${novoApp}*.\n\n${textoPendente(lanc)}`;
-  }
-  if (pend && ehNao(t)) {
-    await admin.from("liso_robo").update({ pendente: null, pendente_em: null }).eq("user_id", user);
-    return "Cancelado. Nada foi guardado.";
+  const novoApp = pend?.tipo === "app" && (pend.ids || []).length ? trocaApp(t) : null;
+  if (novoApp) {
+    const { error } = await admin.from("liso_ganhos").update({ app: novoApp }).eq("user_id", user).in("id", pend.ids);
+    if (error) throw error;
+    await guardarPend(null);
+    return `Certo, troquei para *${novoApp}* ✅\n\n${await resumo(user, "hoje", "hoje", hoje)}`;
   }
   if (!t) return AJUDA;
+  if (trocaApp(t)) return "Não tenho nenhum ganho recente lançado como Uber para trocar. Para corrigir um lançamento, mande *remover* e lance de novo (ex.: _99 120_).";
+  const rem = pedidoRemover(t);
+  if (rem) {
+    const achados = await acharParaRemover(user, rem);
+    if (!achados.ganhos.length && !achados.despesas.length) return "Não achei esse lançamento. Mande _remover uber 250_ ou _remover gasolina 80_, ou *remover* para apagar o último.";
+    await guardarPend({ tipo: "remover", ...achados });
+    return textoRemover(achados);
+  }
   if (ehResumo(t)) return await resumo(user, t, null, hoje);
 
-  let l = await lerComIA(t, hoje).catch(() => null);
+  const l = await lerComIA(t, hoje).catch(() => null);
   if (l?.acao === "resumo") return await resumo(user, t, l.periodo || null, hoje);
   let lanc = limpar(l, hoje);
   if (!lanc.ganhos.length && !lanc.despesas.length) lanc = limpar(lerSemIA(t, hoje), hoje); // IA fora do ar ou não achou
-  if (!lanc.ganhos.length && !lanc.despesas.length) return (pend ? "Ainda espero o *SIM* ou *NÃO* do lançamento anterior.\n\n" : "Não entendi.\n\n") + AJUDA;
-  await admin.from("liso_robo").update({ pendente: lanc, pendente_em: new Date().toISOString() }).eq("user_id", user);
-  return textoPendente(lanc);
+  if (!lanc.ganhos.length && !lanc.despesas.length) return "Não entendi.\n\n" + AJUDA;
+  // pedido da Dara (07/12/2026): entra direto no app, sem pedir SIM
+  const g = lanc.ganhos.map((x: Any) => ({ user_id: user, app: x.app, amount: x.valor, earning_date: x.data, description: x.descricao, origem: "whatsapp" }));
+  const d = lanc.despesas.map((x: Any) => ({ user_id: user, category: x.tipo, amount: x.valor, expense_date: x.data, description: x.descricao, origem: "whatsapp" }));
+  let ids: string[] = [];
+  if (g.length) {
+    const { data, error } = await admin.from("liso_ganhos").insert(g).select("id");
+    if (error) throw error;
+    ids = (data || []).map((x: Any, i: number) => (lanc.ganhos[i]?.padrao ? x.id : null)).filter(Boolean);
+  }
+  if (d.length) { const { error } = await admin.from("liso_despesas").insert(d); if (error) throw error; }
+  await guardarPend(ids.length ? { tipo: "app", ids } : null);
+  return `${textoGuardado(lanc)}\n\n${await resumo(user, "hoje", "hoje", hoje)}`;
+}
+
+// o que remover: o último lançado ({}), ou o mais recente que bate com aplicativo/tipo e valor
+async function acharParaRemover(user: string, r: Any) {
+  const busca = (tab: string, col: string | null, nome: string | undefined) => {
+    let q = admin.from(tab).select("*").eq("user_id", user).order("created_at", { ascending: false }).limit(1);
+    if (col && nome) q = q.ilike(col, nome);
+    if (r.valor) q = q.eq("amount", r.valor);
+    return q.then(({ data }) => data || []);
+  };
+  const [g, d] = await Promise.all([
+    r.tipo ? Promise.resolve([]) : busca("liso_ganhos", "app", r.app),
+    r.app ? Promise.resolve([]) : busca("liso_despesas", "category", r.tipo),
+  ]);
+  if (g.length && d.length) return new Date(g[0].created_at) >= new Date(d[0].created_at) ? { ganhos: g, despesas: [] } : { ganhos: [], despesas: d };
+  return { ganhos: g, despesas: d };
 }
 
 // ---------- áudio (pedido da Dara, 07/12/2026: igual ao robô do MOTORA) ----------
