@@ -7,3 +7,6 @@ build/
 robo-liso/config.json
 robo-liso/sessao/
 robo-liso/node_modules/
+
+# arquivos temporários do Supabase CLI
+supabase/.temp/
