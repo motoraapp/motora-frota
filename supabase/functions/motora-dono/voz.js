@@ -2,6 +2,10 @@
 // Sem a voz do Google Tradutor e sem a "pro" (não tem cota gratuita). Sem nenhum som, a resposta vai só por escrito.
 // Teste: .github/scripts/teste-voz.mjs. Há uma cópia igual em liso-robo/voz.js: os dois robôs são separados.
 
+// prazo para a IA ouvir o áudio (total e por modelo). Teste: .github/scripts/teste-ouvir.mjs
+// 8 s por modelo: com o Google sobrecarregado, um modelo pendurado não pode gastar o prazo todo (bug de 07/12/2026)
+export const PRAZO_OUVIR = { total: 35000, porModelo: 8000 };
+
 // usadas quando a lista do Google não vem (conferidas em 07/12/2026)
 export const VOZES_RESERVA = ['gemini-2.5-flash-preview-tts', 'gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview'];
 

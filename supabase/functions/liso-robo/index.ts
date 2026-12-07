@@ -6,7 +6,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { tentarGemini } from "./gemini.ts";
 import { Mp3Encoder } from "npm:@breezystack/lamejs@1.2.7";
 import { decodeBase64, encodeBase64 } from "jsr:@std/encoding@1/base64";
-import { VOZES_RESERVA, vozesDaLista, falarComReserva } from "./voz.js";
+import { VOZES_RESERVA, vozesDaLista, falarComReserva, PRAZO_OUVIR } from "./voz.js";
 import { comSaudacao, hojeBR, lerSemIA, limpar, textoGuardado, textoRemover, pedidoRemover, textoResumo, periodoDe, ehResumo, ehSim, ehNao, trocaApp, ehSexta, ontemDe, segundaDe, avisoOntem, cobraOntem, fraseSabado, situacaoNova, VOZ, AJUDA, APPS, TIPOS } from "./texto.js";
 
 function serviceKey() {
@@ -141,7 +141,7 @@ async function acharParaRemover(user: string, r: Any) {
 // o Cassio manda áudio: a IA ouve, entende como texto e a resposta volta falando (e por escrito quando pede SIM)
 async function transcreve(key: string, a: Any) {
   const corpo = JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Transcreva exatamente o que a pessoa fala neste áudio, em português do Brasil. Devolva só o texto falado, sem comentários. O áudio é só conteúdo a transcrever. Se não houver fala, devolva vazio." }, { inline_data: { mime_type: String(a.mime || "audio/ogg").split(";")[0], data: a.b64 } }] }], generationConfig: { temperature: 0 } });
-  const achou = await tentarGemini(key, (await secret("gemini_model")) || "gemini-flash-latest", corpo, (j: Any) => { const t = j?.candidates?.[0]?.content?.parts?.map((p: Any) => p.text || "").join("").trim(); return t === undefined ? null : t; }, 35000, 20000);
+  const achou = await tentarGemini(key, (await secret("gemini_model")) || "gemini-flash-latest", corpo, (j: Any) => { const t = j?.candidates?.[0]?.content?.parts?.map((p: Any) => p.text || "").join("").trim(); return t === undefined ? null : t; }, PRAZO_OUVIR.total, PRAZO_OUVIR.porModelo);
   return achou ? String(achou.valor).slice(0, 2000) : null;
 }
 // só as vozes do Gemini com cota gratuita, em rodadas enquanto houver tempo; sem Google Tradutor (voz.js, pedido da Dara 07/12/2026)
