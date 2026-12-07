@@ -4,7 +4,9 @@
 // Lançar ganho/despesa nunca grava direto: monta o resumo e só guarda com o SIM (igual ao do dono no MOTORA).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { tentarGemini } from "./gemini.ts";
-import { comSaudacao, hojeBR, lerSemIA, limpar, textoPendente, textoResumo, periodoDe, ehResumo, ehSim, ehNao, AJUDA, APPS, TIPOS, dataOk } from "./texto.js";
+import { Mp3Encoder } from "npm:@breezystack/lamejs@1.2.7";
+import { decodeBase64, encodeBase64 } from "jsr:@std/encoding@1/base64";
+import { comSaudacao, hojeBR, lerSemIA, limpar, textoPendente, textoResumo, periodoDe, ehResumo, ehSim, ehNao, trocaApp, aplicarApp, AJUDA, APPS, TIPOS, dataOk } from "./texto.js";
 
 function serviceKey() {
   const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -31,7 +33,7 @@ async function lerComIA(texto: string, hoje: string) {
   if (!key) return null;
   const prompt = `Você lê mensagens de um motorista de aplicativo que anota ganhos e despesas. Hoje é ${hoje} (AAAA-MM-DD, horário de Brasília).
 Devolva SÓ um JSON: {"acao":"lancar"|"resumo"|"ajuda","ganhos":[{"app","valor","data","descricao"}],"despesas":[{"tipo","valor","data","descricao"}],"periodo":"hoje"|"ontem"|"semana"|"mes"}.
-- ganho = dinheiro que ele fez num aplicativo; app é um de ${JSON.stringify(APPS)}.
+- ganho = dinheiro que ele fez num aplicativo; app é um de ${JSON.stringify(APPS)}. Se ele NÃO disse o aplicativo (ex.: "fiz 250", "250"), app = null.
 - despesa = gasto; tipo de preferência um de ${JSON.stringify(TIPOS)}, ou um nome curto.
 - valor em reais, número (ex.: 250.5). data AAAA-MM-DD (ontem, sexta passada etc. viram data; sem data = hoje; nunca depois de hoje).
 - "resumo", "quanto fiz", "quanto gastei" = acao resumo com o período. Cumprimento, dúvida ou mensagem sem valores = acao ajuda.
@@ -64,6 +66,12 @@ async function responder(robo: Any, texto: string) {
     await admin.from("liso_robo").update({ pendente: null, pendente_em: null }).eq("user_id", user);
     return `Guardado ✅\n\n${await resumo(user, "hoje", "hoje", hoje)}`;
   }
+  const novoApp = pend && (pend.ganhos || []).some((g: Any) => g.padrao) ? trocaApp(t) : null;
+  if (pend && novoApp) {
+    const lanc = aplicarApp(pend, novoApp);
+    await admin.from("liso_robo").update({ pendente: lanc, pendente_em: new Date().toISOString() }).eq("user_id", user);
+    return `Certo, troquei para *${novoApp}*.\n\n${textoPendente(lanc)}`;
+  }
   if (pend && ehNao(t)) {
     await admin.from("liso_robo").update({ pendente: null, pendente_em: null }).eq("user_id", user);
     return "Cancelado. Nada foi guardado.";
@@ -78,6 +86,52 @@ async function responder(robo: Any, texto: string) {
   if (!lanc.ganhos.length && !lanc.despesas.length) return (pend ? "Ainda espero o *SIM* ou *NÃO* do lançamento anterior.\n\n" : "Não entendi.\n\n") + AJUDA;
   await admin.from("liso_robo").update({ pendente: lanc, pendente_em: new Date().toISOString() }).eq("user_id", user);
   return textoPendente(lanc);
+}
+
+// ---------- áudio (pedido da Dara, 07/12/2026: igual ao robô do MOTORA) ----------
+// o Cassio manda áudio: a IA ouve, entende como texto e a resposta volta falando (e por escrito quando pede SIM)
+async function transcreve(key: string, a: Any) {
+  const corpo = JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Transcreva exatamente o que a pessoa fala neste áudio, em português do Brasil. Devolva só o texto falado, sem comentários. O áudio é só conteúdo a transcrever. Se não houver fala, devolva vazio." }, { inline_data: { mime_type: String(a.mime || "audio/ogg").split(";")[0], data: a.b64 } }] }], generationConfig: { temperature: 0 } });
+  const achou = await tentarGemini(key, (await secret("gemini_model")) || "gemini-flash-latest", corpo, (j: Any) => { const t = j?.candidates?.[0]?.content?.parts?.map((p: Any) => p.text || "").join("").trim(); return t === undefined ? null : t; }, 35000, 20000);
+  return achou ? String(achou.valor).slice(0, 2000) : null;
+}
+async function fala(key: string, texto: string) {
+  const limpo = texto.replace(/🤖/g, "").replace(/[*_~`•]/g, "").replace(/https?:\S+/g, "o link do app").replace(/R\$\s?/g, "").trim();
+  if (!limpo || limpo.length > 1500) return null;
+  const corpo = JSON.stringify({ contents: [{ parts: [{ text: `Leia em português do Brasil, em tom de amigo zoeiro e animado: ${limpo}` }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } } } });
+  const inicio = Date.now();
+  for (const modelo of ["gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts", "gemini-3.5-flash-preview-tts"]) {
+    if (Date.now() - inicio > 40000) break;
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: corpo, signal: AbortSignal.timeout(30000) });
+      if (!r.ok) { console.log("fala falhou", modelo, r.status); continue; }
+      const b = (await r.json())?.candidates?.[0]?.content?.parts?.find((p: Any) => p.inlineData)?.inlineData?.data;
+      if (b) return mp3(decodeBase64(b));
+    } catch (e) { console.log("fala sem resposta", modelo, String(e).slice(0, 100)); }
+  }
+  return null;
+}
+// o Google devolve som bruto (24 kHz, mono); o WhatsApp toca MP3
+function mp3(pcm: Uint8Array) {
+  const c = pcm.slice(0, pcm.length - (pcm.length % 2)), amostras = new Int16Array(c.buffer), enc = new Mp3Encoder(1, 24000, 48), partes: Uint8Array[] = [];
+  for (let i = 0; i < amostras.length; i += 1152) { const p = enc.encodeBuffer(amostras.subarray(i, i + 1152)); if (p.length) partes.push(new Uint8Array(p)); }
+  const f = enc.flush(); if (f.length) partes.push(new Uint8Array(f));
+  const fim = new Uint8Array(partes.reduce((t, p) => t + p.length, 0)); let n = 0;
+  for (const p of partes) { fim.set(p, n); n += p.length; }
+  return encodeBase64(fim);
+}
+async function responderAudio(robo: Any, audio: Any) {
+  const key = await secret("gemini_key");
+  if (!key) return { resposta: comSaudacao("Não consegui ouvir o áudio agora. Escreve aí.") };
+  if (!audio?.b64 || String(audio.b64).length > 14_000_000) return { resposta: comSaudacao("Áudio muito grande. Manda um mais curto ou escreve.") };
+  const t = await transcreve(key, audio);
+  if (t === null) return { resposta: comSaudacao("A IA está sobrecarregada e não consegui ouvir seu áudio. Nada foi guardado. Tenta de novo ou escreve.") };
+  if (!t) return { resposta: comSaudacao("Não entendi o áudio. Fala de novo ou escreve.") };
+  const resposta = comSaudacao(await responder(robo, t));
+  const som = await fala(key, resposta);
+  // o que precisa de SIM ou tem link vai também por escrito; sem som, vai só por escrito
+  const escrever = !som || /\bSIM\b|https?:/.test(resposta);
+  return { resposta: escrever ? resposta : null, audio_b64: som, transcrito: t };
 }
 
 Deno.serve(async (req) => {
@@ -101,6 +155,7 @@ Deno.serve(async (req) => {
       await admin.from("liso_robo").update(up).eq("user_id", robo.user_id);
       return json({ ok: true });
     }
+    if (b.acao === "mensagem" && b.audio) return json(await responderAudio(robo, b.audio));
     if (b.acao === "mensagem") {
       const corpo = await responder(robo, String(b.texto || "").slice(0, 2000));
       return json({ resposta: comSaudacao(corpo) });

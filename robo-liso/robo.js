@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import makeWASocket, { useMultiFileAuthState, makeCacheableSignalKeyStore, fetchLatestBaileysVersion } from 'baileys';
+import makeWASocket, { useMultiFileAuthState, makeCacheableSignalKeyStore, fetchLatestBaileysVersion, downloadMediaMessage } from 'baileys';
 import pino from 'pino';
 import { criarRobo } from './nucleo.js';
 
@@ -16,7 +16,7 @@ if (!chave && fs.existsSync(CONFIG)) chave = JSON.parse(fs.readFileSync(CONFIG, 
 if (!chave) { console.log('Falta a chave do robô do LISO (config.json).'); process.exit(1); }
 
 const robo = criarRobo({
-  baileys: { makeWASocket, useMultiFileAuthState, makeCacheableSignalKeyStore, fetchLatestBaileysVersion },
+  baileys: { makeWASocket, useMultiFileAuthState, makeCacheableSignalKeyStore, fetchLatestBaileysVersion, downloadMediaMessage },
   logger: pino({ level: 'silent' }),
   chave,
   pasta: path.join(BASE, 'sessao'),

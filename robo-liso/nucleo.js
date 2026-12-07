@@ -149,11 +149,21 @@ export function criarRobo({ baileys, logger, chave, pasta, buscar = fetch, agora
     if (seg && agora() / 1000 - seg > 10 * 60) return; // mensagem antiga (chegou ao reconectar)
     const texto = textoDe(msg.message);
     if (texto.includes('🤖')) return; // resposta do robô vinda de outro aparelho
-    const { resposta } = await liso('mensagem', { texto });
-    if (!resposta || !sock) return;
-    const r = await sock.sendMessage(numeroDoJid(sock.user.id) + '@s.whatsapp.net', { text: resposta });
-    if (r && r.key && r.key.id) { enviadas.add(r.key.id); if (enviadas.size > 500) enviadas.delete(enviadas.values().next().value); }
+    const c = abrirConteudo(msg.message);
+    let r;
+    if (c.audioMessage) { // áudio (pedido da Dara, 07/12/2026: igual ao robô do MOTORA): a resposta volta falando
+      if (Number(c.audioMessage.seconds || 0) > 180) r = await liso('mensagem', { texto: '' });
+      else {
+        const buf = await baileys.downloadMediaMessage(msg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage });
+        r = await liso('mensagem', { audio: { mime: c.audioMessage.mimetype || 'audio/ogg', b64: Buffer.from(buf).toString('base64') } });
+      }
+    } else r = await liso('mensagem', { texto });
+    if (!sock || !r) return;
+    const eu = numeroDoJid(sock.user.id) + '@s.whatsapp.net';
+    if (r.resposta) guardarId(await sock.sendMessage(eu, { text: r.resposta }));
+    if (r.audio_b64 && sock) guardarId(await sock.sendMessage(eu, { audio: Buffer.from(r.audio_b64, 'base64'), mimetype: 'audio/mpeg' }));
   }
+  function guardarId(r) { if (r && r.key && r.key.id) { enviadas.add(r.key.id); if (enviadas.size > 500) enviadas.delete(enviadas.values().next().value); } }
 
   let timerVer = null;
   return {

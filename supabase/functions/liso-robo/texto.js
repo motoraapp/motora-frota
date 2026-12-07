@@ -56,6 +56,16 @@ export function tipoDe(t) {
   return t2 ? t2.charAt(0).toUpperCase() + t2.slice(1, 40) : null;
 }
 
+// com lançamento esperando o SIM, "foi 99", "99", "indrive" troca o aplicativo dos ganhos que entraram como Uber
+export function trocaApp(t) {
+  const n = norm(t).replace(/^(foi|era|e|na|no|pelo|pela|do|da)\s+/, '').replace(/^(na|no|pelo|pela)\s+/, '').replace(/[!.]/g, '').trim();
+  if (!n || /\d{3,}|,/.test(n) || n.split(/\s+/).length > 2) return null;
+  return appDe(n) || (/^outro/.test(n) ? 'Outro' : null);
+}
+export function aplicarApp(p, app) {
+  return { ...p, ganhos: p.ganhos.map((g) => (g.padrao ? { app, valor: g.valor, data: g.data, descricao: g.descricao } : g)) };
+}
+
 export function ehSim(t) { return /^(sim|s|ss|isso|pode|confirmo|ok|blz|beleza|manda|bora)[!. ]*$/.test(norm(t)); }
 export function ehNao(t) { return /^(nao|n|cancela|cancelar|errado|esquece)[!. ]*$/.test(norm(t)); }
 
@@ -87,7 +97,8 @@ export function lerSemIA(texto, hoje) {
     const app = app99 ? '99' : appDe(p.replace(m[0], ' '));
     if (app) ganhos.push({ app, valor, data: hoje });
     else if (/abasteci/i.test(p)) despesas.push({ tipo: 'Gasolina', valor, data: hoje });
-    else if (nome) despesas.push({ tipo: tipoDe(nome), valor, data: hoje });
+    else if (!nome || /\b(fiz|ganhei|ganho|ganhos|corrida|corridas|rodei|faturei|apurei)\b/i.test(p)) ganhos.push({ app: null, valor, data: hoje }); // sem aplicativo: Uber
+    else despesas.push({ tipo: tipoDe(nome), valor, data: hoje });
   }
   return { ganhos, despesas };
 }
@@ -95,7 +106,11 @@ export function lerSemIA(texto, hoje) {
 // confere o que a IA devolveu: só entra o que tem valor, nome e data válida (nunca depois de hoje)
 export function limpar(l, hoje) {
   const dia = (d) => (dataOk(d) && d <= hoje ? d : hoje);
-  const ganhos = (l?.ganhos || []).map((g) => ({ app: appDe(g.app) || (String(g.app || '').trim() ? String(g.app).trim().slice(0, 30) : 'Outro'), valor: valorDe(g.valor), data: dia(g.data), descricao: g.descricao ? String(g.descricao).slice(0, 200) : null })).filter((g) => g.valor > 0 && g.valor < 100000);
+  // pedido da Dara (07/12/2026): ganho sem aplicativo entra como Uber, e a resposta avisa (padrao = true)
+  const ganhos = (l?.ganhos || []).map((g) => {
+    const nomeApp = String(g.app ?? '').trim(), semApp = !nomeApp || /^(null|nenhum|desconhecido|\?)$/i.test(nomeApp);
+    return { app: semApp ? 'Uber' : (appDe(nomeApp) || nomeApp.slice(0, 30)), valor: valorDe(g.valor), data: dia(g.data), descricao: g.descricao ? String(g.descricao).slice(0, 200) : null, ...(semApp ? { padrao: true } : {}) };
+  }).filter((g) => g.valor > 0 && g.valor < 100000);
   const despesas = (l?.despesas || []).map((d) => ({ tipo: tipoDe(d.tipo) || 'Outros', valor: valorDe(d.valor), data: dia(d.data), descricao: d.descricao ? String(d.descricao).slice(0, 200) : null })).filter((d) => d.valor > 0 && d.valor < 100000);
   return { ganhos, despesas };
 }
@@ -104,7 +119,9 @@ export function textoPendente(p) {
   const linhas = [];
   if (p.ganhos.length) linhas.push('*Ganhos*', ...p.ganhos.map((g) => `• ${g.app}: ${brl(g.valor)} (${fmtDia(g.data)})${g.descricao ? ' · ' + g.descricao : ''}`));
   if (p.despesas.length) linhas.push((linhas.length ? '\n' : '') + '*Despesas*', ...p.despesas.map((d) => `• ${d.tipo}: ${brl(d.valor)} (${fmtDia(d.data)})${d.descricao ? ' · ' + d.descricao : ''}`));
-  return `Vou guardar isto:\n${linhas.join('\n')}\n\nResponda *SIM* para guardar ou *NÃO* para cancelar.`;
+  const uber = p.ganhos.some((g) => g.padrao)
+    ? `\n\nVou adicionar como *Uber*. Se foi de outro aplicativo, me diga qual (ex.: _foi 99_ ou _inDrive_).` : '';
+  return `Vou guardar isto:\n${linhas.join('\n')}${uber}\n\nResponda *SIM* para guardar ou *NÃO* para cancelar.`;
 }
 
 export function textoResumo(nome, ganhos, despesas) {

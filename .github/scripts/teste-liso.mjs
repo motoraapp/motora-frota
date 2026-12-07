@@ -23,4 +23,15 @@ assert.ok(!t.comSaudacao('corpo', new Date('2026-12-12T03:30:00Z')).includes(t.S
 assert.ok(t.ehSim('SIM') && t.ehSim('sim!') && t.ehNao('não') && !t.ehSim('uber 250'));
 assert.deepEqual(t.periodoDe('resumo do mês', '2026-12-09'), { inicio: '2026-12-01', fim: '2026-12-09', nome: 'neste mês' });
 assert.deepEqual(t.periodoDe('resumo da semana', '2026-12-09'), { inicio: '2026-12-07', fim: '2026-12-09', nome: 'nesta semana' });
+// pedido da Dara (07/12/2026): ganho sem aplicativo entra como Uber e a resposta avisa
+const sem = t.limpar(t.lerSemIA('fiz 250\n300', h), h);
+assert.deepEqual(sem.ganhos.map((g) => [g.app, g.valor, g.padrao]), [['Uber', 250, true], ['Uber', 300, true]]);
+assert.ok(t.textoPendente(sem).includes('Vou adicionar como *Uber*'));
+assert.ok(!t.textoPendente(t.limpar(t.lerSemIA('99 80', h), h)).includes('Vou adicionar como'));
+assert.deepEqual(t.limpar({ ganhos: [{ app: null, valor: 120 }] }, h).ganhos[0].app, 'Uber');
+assert.equal(t.trocaApp('foi 99'), '99');
+assert.equal(t.trocaApp('inDrive'), 'inDrive');
+assert.equal(t.trocaApp('uber 250'), null);
+assert.equal(t.trocaApp('sim'), null);
+assert.deepEqual(t.aplicarApp(sem, '99').ganhos.map((g) => [g.app, g.padrao]), [['99', undefined], ['99', undefined]]);
 console.log('LISO: tudo certo.');
