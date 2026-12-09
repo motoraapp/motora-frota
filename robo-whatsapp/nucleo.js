@@ -87,8 +87,6 @@ export function textoDe(c) {
     || c.interactiveResponseMessage?.body?.text || '';
 }
 const TECNICOS = new Set(['messageContextInfo', 'senderKeyDistributionMessage', 'protocolMessage', 'reactionMessage', 'pollUpdateMessage', 'keepInChatMessage', 'pinInChatMessage', 'encReactionMessage', 'call']);
-// número escondido pelo WhatsApp: identifica a conversa sem número, para ainda poder atender
-export const contatoOculto = (jid) => `oculto ${String(jid).split('@')[0].replace(/\D/g, '').slice(-6)}`;
 // mensagens do robô têm este começo no código: assim dá para saber quando foi uma pessoa que respondeu pelo número da locadora
 const PREFIXO_ROBO = '3EB04D4F5241';
 const novoIdRobo = () => PREFIXO_ROBO + crypto.randomBytes(10).toString('hex').toUpperCase();
@@ -102,8 +100,7 @@ export function comRobo(c) {
   if (c.image || c.document || c.video) return { ...c, caption: comRobo1(c.caption) };
   return c;
 }
-const JANELA_ATENDIMENTO = 6 * 60 * MIN; // mensagem mais velha que isso não dispara saudação nem repasse
-const HIST_SOB_PEDIDO = 6; // proto.HistorySync.HistorySyncType.ON_DEMAND: histórico pedido pelo robô (fetchMessageHistory)
+const JANELA_ATENDIMENTO = 6 * 60 * MIN; // mensagem do dono mais velha que isso não é respondida
 const numeroDoJid = (jid) => String(jid).split('@')[0].split(':')[0];
 // número de fora do Brasil vira contato sem número: +62 (Indonésia) não pode ser confundido com o DDD 62 do dono
 export const soBrasil = (n) => (/^55\d{10,11}$/.test(String(n)) ? String(n) : null);
@@ -271,8 +268,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
       logger,
       markOnlineOnConnect: false,
       syncFullHistory: false,
-      // só o histórico que o próprio robô pede (para saber se a conversa já existia); nada é baixado ao conectar
-      shouldSyncHistoryMessage: (h) => !!h && h.syncType === HIST_SOB_PEDIDO,
+      shouldSyncHistoryMessage: () => false, // nenhum histórico é baixado
     });
     sock = s;
     s.ev.on('creds.update', async () => {
@@ -281,31 +277,6 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     });
     s.ev.on('connection.update', (u) => { if (s === sock) aoMudar(u); });
     s.ev.on('messages.upsert', (u) => { if (s === sock) aoReceber(u); });
-    s.ev.on('messaging-history.set', (d) => { if (s === sock) aoHistorico(d); });
-  }
-
-  // ---------- conversa que já existia (pedido do dono, 04/11/2026) ----------
-  // Número que não é motorista, mas já conversava com a locadora antes, não recebe saudação nem chama Dara/IA.
-  // O robô pede ao WhatsApp as mensagens anteriores daquela conversa; se houver alguma, a conversa é antiga.
-  const pedidosHist = new Map(), histChegou = new Map();
-  function aoHistorico(d) {
-    const id = d && d.peerDataRequestSessionId;
-    if (!id) return;
-    const msgs = (d && d.messages) || [];
-    if (pedidosHist.has(id)) { const f = pedidosHist.get(id); pedidosHist.delete(id); f(msgs); return; }
-    histChegou.set(id, msgs); // chegou antes de o robô começar a esperar
-    if (histChegou.size > 50) histChegou.delete(histChegou.keys().next().value);
-  }
-  async function conversaAntiga(msg, seg) {
-    if (!sock || typeof sock.fetchMessageHistory !== 'function' || !seg) return false;
-    try {
-      const id = await sock.fetchMessageHistory(5, msg.key, seg);
-      if (!id) return false;
-      const msgs = histChegou.has(id) ? histChegou.get(id) : await Promise.race([new Promise((r) => pedidosHist.set(id, r)), relogio.dormir(15000).then(() => null)]);
-      pedidosHist.delete(id); histChegou.delete(id);
-      if (!msgs) { log('Não consegui ver as mensagens antigas da conversa: segue o atendimento normal.'); return false; }
-      return msgs.some((m) => m && m.key && m.key.id && m.key.id !== msg.key.id);
-    } catch (e) { log('Mensagens antigas indisponíveis:', e.message); return false; }
   }
 
   function aoMudar(u) {
@@ -680,7 +651,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     if (!key || !key.id || vistas.has(key.id)) return;
     const jid = String(key.remoteJid || '');
     if (!jid.endsWith('@s.whatsapp.net') && !jid.endsWith('@lid')) return; // grupos, status e canais ficam de fora
-    if (key.fromMe) { await pessoaRespondeu(msg, jid); return; }
+    if (key.fromMe) return;
     const ts = msg.messageTimestamp, seg = ts && ts.toNumber ? ts.toNumber() : Number(ts);
     if (seg && relogio.agora() - seg * 1000 > JANELA_RECEBER) return;
     vistas.add(key.id);
@@ -710,14 +681,8 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
         const q = ctx && ctx.quotedMessage ? abrirConteudo(ctx.quotedMessage) : null;
         const citado = q ? q.conversation || q.extendedTextMessage?.text || '' : '';
         const legenda = texto || arq?.caption || c.videoMessage?.caption || '';
-        const dados = { telefone: contato, jid, nome: msg.pushName || '', texto: String(legenda).slice(0, 3000), midia, arquivo: !!arq, figurinha: !!c.stickerMessage, audio: !!c.audioMessage, citado: String(citado).slice(0, 500), pode_checar: true };
-        let a = await comRepeticao('atendimento', dados);
-        // número novo que não é motorista: antes de saudar, vê se a conversa já existia no WhatsApp da locadora
-        if (a.checar_historico) {
-          const antiga = await conversaAntiga(msg, seg);
-          if (antiga) log('Conversa que já existia antes: o robô não responde.');
-          a = await comRepeticao('atendimento', { ...dados, conversa_antiga: antiga });
-        }
+        const dados = { telefone: contato, jid, nome: msg.pushName || '', texto: String(legenda).slice(0, 3000), midia, arquivo: !!arq, figurinha: !!c.stickerMessage, audio: !!c.audioMessage, citado: String(citado).slice(0, 500) };
+        const a = await comRepeticao('atendimento', dados);
         if (a.pedir_audio) { await ouvirDono(msg, jid, contato); return; }
         if (a.tratado) {
           await entregarAtendimento(a, msg, jid);
@@ -740,8 +705,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
       }
     } catch (e) { vistas.delete(key.id); throw e; }
   }
-  // ---------- atendimento de número desconhecido (saudação, aviso à Dara e conversa intermediada) ----------
-  const guardadas = new Map(), filaEnvios = {}, falhasLead = {}; // arquivos recebidos antes de chamar a Dara
+  // ---------- envios pedidos pelo dono (motorista cadastrado ou o próprio dono) ----------
   async function destino({ jid, telefone }) {
     if (jid) return jid;
     const num = numeroBR(telefone);
@@ -749,10 +713,6 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     if (r === undefined) throw new Error('não consegui consultar o número agora');
     const achado = r && r.find((x) => x.exists);
     return achado ? achado.jid : null;
-  }
-  async function encaminhar(para, msg) {
-    await relogio.dormir(1000);
-    if (sock) await mandar(para, { forward: msg });
   }
   // áudio do dono: baixa, a IA ouve, e a resposta volta em áudio (e por escrito quando precisa de conferência)
   async function ouvirDono(msg, jid, telefone) {
@@ -768,75 +728,25 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     }
   }
   async function entregarAtendimento(a, msg, jid) {
-    if (a.guardar && a.lead_id && msg && msg.message) {
-      const c = abrirConteudo(msg.message);
-      if (!textoDe(c)) guardadas.set(a.lead_id, [...(guardadas.get(a.lead_id) || []), msg]);
-    }
     if (a.resposta) await responder(jid, a.resposta);
     for (const e of a.envios || []) {
       const para = await destino(e);
       if (para) await responder(para, e.texto);
     }
-    if (a.liberar) {
-      const para = await destino(a.liberar);
-      for (const m of (para && guardadas.get(a.liberar.lead_id)) || []) await encaminhar(para, m).catch((e) => log('Não consegui encaminhar o arquivo:', e.message));
-      guardadas.delete(a.liberar.lead_id);
-    }
-    if (a.encaminhar && msg) {
-      try {
-        const para = await destino(a.encaminhar);
-        if (para) await encaminhar(para, msg);
-      } catch (e) {
-        log('Não consegui encaminhar o arquivo:', e.message);
-        await responder(jid, 'Não consegui encaminhar este arquivo. Pode escrever em texto, por favor?');
-      }
-    }
   }
-  async function pessoaRespondeu(msg, jid) {
-    if (ehDoRobo(msg.key.id)) return; // foi o próprio robô
-    const c = abrirConteudo(msg.message);
-    if (!Object.keys(c).some((k) => /^(conversation|extendedText|image|video|audio|document|sticker|ptv|location|contact)/.test(k))) return; // visto, reação etc.
-    const ts = msg.messageTimestamp, seg = ts && ts.toNumber ? ts.toNumber() : Number(ts);
-    if (!seg || relogio.agora() - seg * 1000 > JANELA_ATENDIMENTO) return;
-    vistas.add(msg.key.id);
-    const telefone = (await telefoneDe(msg.key)) || contatoOculto(jid);
-    const a = await comRepeticao('locadora_respondeu', { telefone, em: new Date(seg * 1000).toISOString() });
-    if (a.lead_id) guardadas.delete(a.lead_id);
-    await entregarAtendimento(a, null, jid);
-  }
-  // passados 3 min sem resposta da locadora, chama a Dara. Roda na mesma fila das recebidas, para nada se cruzar
-  async function chamarDara() {
+  // sinal de vida do robô conectado (robo_vivo): a checagem do banco usa para saber se está tudo certo.
+  // O atendimento que passava pela Dara (saudação, repasse e conversa intermediada) saiu do código (pedido do dono, 09/12/2026)
+  async function avisarVivo() {
     if (!conectado || !sock) return;
-    const { chamadas } = await motora('atendimento_fila'); // também é o sinal de vida do robô (robo_vivo)
-    if (!LER_RECEBIDAS) return; // não responde ninguém (pedido do dono, 04/12/2026)
-    for (const l of chamadas || []) {
-      try {
-        if (!(await pode(l.telefone))) { log('Chamada ignorada: o robô só manda mensagem para motorista cadastrado e para o dono.'); continue; }
-        const para = await destino(l);
-        if (!para) throw new Error('número sem WhatsApp');
-        filaEnvios[l.id] = filaEnvios[l.id] || 0; // não repete o que já saiu, se a marcação falhar
-        for (; filaEnvios[l.id] < l.textos.length; filaEnvios[l.id]++) await responder(para, l.textos[filaEnvios[l.id]]);
-        if (!l.segurar) { // desconhecido: os arquivos só vão depois de a Dara dizer SIM
-          for (const m of guardadas.get(l.id) || []) await encaminhar(para, m).catch((e) => log('Não consegui encaminhar o arquivo:', e.message));
-          guardadas.delete(l.id);
-        }
-        await comRepeticao('atendimento_ok', { id: l.id });
-        delete filaEnvios[l.id];
-        log('Atendimento repassado à Dara.');
-      } catch (e) {
-        log('Não consegui chamar a Dara:', e.message);
-        falhasLead[l.id] = (falhasLead[l.id] || 0) + 1;
-        if (falhasLead[l.id] >= 3) await motora('atendimento_falhou', { id: l.id }).catch(() => {});
-      }
-    }
+    await motora('vivo');
   }
   // uma rodada por vez: com o servidor lento, as rodadas não se acumulam na frente das mensagens do dono (revisão de 09/12/2026)
-  let rodadaAtendimento = null;
-  function cicloAtendimento() {
-    if (rodadaAtendimento) return rodadaAtendimento;
-    filaRecebidas = filaRecebidas.then(chamarDara).catch((e) => log('Erro no atendimento:', e.message));
-    rodadaAtendimento = filaRecebidas.finally(() => { rodadaAtendimento = null; });
-    return rodadaAtendimento;
+  let rodadaVivo = null;
+  function cicloVivo() {
+    if (rodadaVivo) return rodadaVivo;
+    filaRecebidas = filaRecebidas.then(avisarVivo).catch((e) => log('Erro no sinal de vida:', e.message));
+    rodadaVivo = filaRecebidas.finally(() => { rodadaVivo = null; });
+    return rodadaVivo;
   }
 
   async function receberArquivo(msg, arq, telefone, jid) {
@@ -889,7 +799,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     await restaurar();
     await abrir().catch(falhaAoAbrir);
     repetir(30000, ciclo);
-    repetir(20000, cicloAtendimento);
+    repetir(20000, cicloVivo);
     repetir(20000, conferirDono); // a última mensagem do dono, a cada 20 s: resposta em no máximo 30 s (pedido do dono, 06/12/2026)
   }
 
@@ -904,7 +814,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
   }
 
   return {
-    iniciar, encerrar, ciclo, conteudoDe, aoReceber, conferirDono, cicloAtendimento, verificarPareamento, sinalDeVida, guardar, restaurar, abrir,
+    iniciar, encerrar, ciclo, conteudoDe, aoReceber, conferirDono, cicloVivo, verificarPareamento, sinalDeVida, guardar, restaurar, abrir,
     get situacao() { return situacao; }, get conectado() { return conectado; }, get pareando() { return pareando; },
     get socket() { return sock; }, get senhaPagina() { return SENHA_PAGINA; }, get servidor() { return servidor; }, PASTA,
   };

@@ -74,7 +74,7 @@ Código: `robo-whatsapp/nucleo.js` (lógica) + `robo.js` (liga). No PC roda a c�
 | Envio das mensagens da fila (1 por minuto) | `nucleo.js`: `ciclo`, `enviar`, `enviarCopias`, `marcarEnviada` |
 | Mensagem recebida (comprovante, dono, desconhecido) | `nucleo.js`: `aoReceber`, `tratarRecebida`, `receberArquivo` |
 | Conversa que já existia (não responde) | `nucleo.js`: `conversaAntiga`, `aoHistorico`; servidor: `motora-robo/index.ts` `acao "atendimento"` (status `antiga`) |
-| Atendimento de desconhecido, Dara, IA do cliente | servidor `supabase/functions/motora-robo/index.ts` `acao "atendimento"`, `"atendimento_fila"`, `"locadora_respondeu"`; textos em `motora-robo/comandos.ts` (`saudacao`, `textoDara`, `promptCliente`...); no robô `entregarAtendimento`, `chamarDara` |
+| Mensagem do dono e sinal de vida do robô (o atendimento da Dara saiu em 09/12/2026) | servidor `supabase/functions/motora-robo/index.ts` `acao "atendimento"` (só o dono) e `"vivo"`; no robô `entregarAtendimento`, `cicloVivo` |
 | Urgência da mensagem do motorista | `comandos.ts`: `nivelPorPalavras`, `promptNivel`, `MINUTOS_NIVEL`; `index.ts`: `nivelDaMensagem` |
 | CONFIRMAR / RECUSAR comprovante | `motora-robo/index.ts` `acao "mensagem"`, `comandos.ts` `lerComando`, `escolher` |
 | Pedidos do dono pela IA (SIM) e áudio | `supabase/functions/motora-dono/index.ts`; no robô `ouvirDono` |

@@ -86,7 +86,6 @@ const TABELAS: Record<string, string> = {
   inspection_photos: "fotos de vistoria: id,vehicle_id,slot,label,created_at",
   terms_acceptances: "termos aceitos: driver_id,terms_version,driver_name,accepted_at",
   whatsapp_queue: "mensagens aos motoristas: id,driver_id,title,message,status,created_at,sent_at",
-  whatsapp_atendimento: "conversas: id,telefone,nome,status,motorista,guardadas,urgencia,saudado_em,ultima_msg_em",
   whatsapp_dono: "avisos ao dono: id,message,status,created_at",
   app_settings: "configurações: key,value",
 };
@@ -130,8 +129,9 @@ async function ferramenta(nome: string, a: Any): Promise<Any> {
     return { periodo: `${fmtDia(a.inicio)} a ${fmtDia(a.fim)}`, alugueis: { recebido: brl(recebido), em_aberto_hoje: brl(aberto), despesas_veiculos: brl(despV), saldo: brl(recebido - despV) }, aplicativo: { ganhos: brl(gan), por_aplicativo: Object.entries(porApp).map(([app, t]) => ({ app, total: brl(t) })), despesas: brl(despA), sobrou: brl(gan - despA) } };
   }
   if (nome === "listar_pendencias") {
-    const [c, m] = await Promise.all([admin.from("whatsapp_atendimento").select("nome, telefone, status, motorista, guardadas").in("status", ["aguardando", "pergunta_dara", "com_dara"]), admin.from("whatsapp_queue").select("title, driver_id, message").eq("status", "aprovar")]);
-    return { conversas_abertas: (c.data ?? []).map((l) => ({ nome: l.nome, numero: l.telefone, situacao: l.status, motorista: l.motorista, mensagens: (l.guardadas || []).slice(-5) })), mensagens_esperando_aprovacao_no_app: (m.data ?? []).map((x) => ({ motorista: D.pessoas.find((d) => d.id === x.driver_id)?.name, titulo: x.title, texto: x.message })) };
+    // as conversas com clientes (atendimento da Dara) saíram do código em 09/12/2026, pedido do dono
+    const m = await admin.from("whatsapp_queue").select("title, driver_id, message").eq("status", "aprovar");
+    return { mensagens_esperando_aprovacao_no_app: (m.data ?? []).map((x) => ({ motorista: D.pessoas.find((d) => d.id === x.driver_id)?.name, titulo: x.title, texto: x.message })) };
   }
   if (nome === "consultar_dados") {
     if (!TABELAS[a.tabela]) return { erro: "Essa tabela não existe ou não é do MOTORA.", tabelas: Object.keys(TABELAS) };
@@ -194,13 +194,6 @@ async function ferramenta(nome: string, a: Any): Promise<Any> {
     const texto = String(a.texto || "").trim(); if (!texto) return { erro: "Pergunte o que escrever." };
     const q = ativos.filter((d) => !d.pix_extra?.sem_cobranca); if (!q.length) return { erro: "Nenhum motorista para receber." };
     return pede(`*Mensagem para ${q.length} motorista(s)*\nPara: ${q.map((d) => String(d.name).split(/\s+/)[0]).join(", ")}\nTexto:\n${texto}`, { acao: nome, texto });
-  }
-  if (nome === "propor_responder_cliente") {
-    const texto = String(a.texto || "").trim(); if (!texto) return { erro: "Pergunte o que responder." };
-    const { data: abertas } = await admin.from("whatsapp_atendimento").select("id, nome, telefone, jid, status").in("status", ["aguardando", "pergunta_dara", "com_dara", "humano", "encerrado"]).order("ultima_msg_em", { ascending: false }).limit(30);
-    const vivas = (abertas ?? []).filter((l) => l.jid), l = dig(a.cliente).length >= 8 ? vivas.filter((x) => dig(x.telefone).endsWith(dig(a.cliente).slice(-8))) : acha(vivas, a.cliente, (x) => [x.nome || ""]);
-    if (l.length !== 1) return opcoes("conversa", l.map((x) => `${x.nome || ""} ${x.telefone}`), a.cliente);
-    return pede(`*Responder cliente*\nPara: ${l[0].nome || ""} ${l[0].telefone}\nTexto:\n${texto}`, { acao: nome, id: l[0].id, jid: l[0].jid, telefone: l[0].telefone, status: l[0].status, nome_cliente: l[0].nome, texto });
   }
   // daqui em diante, sempre um motorista
   const l = umMotorista(a.motorista); if (l.length !== 1) return opcoes("motorista", l.map((d) => d.name), a.motorista);
@@ -271,12 +264,6 @@ async function executar(p: Any): Promise<Any[]> {
       const { data } = await admin.from("profiles").select("id, pix_extra").eq("role", "driver");
       falha(await admin.from("whatsapp_queue").insert((data ?? []).filter((d) => !d.pix_extra?.sem_cobranca).map((d) => ({ driver_id: d.id, title: "Aviso para todos", body: "Pedido do dono pelo WhatsApp.", message: p.texto })))); return [];
     }
-    case "propor_responder_cliente": {
-      falha(await admin.from("whatsapp_atendimento").update({ status: "humano", ultima_msg_em: new Date().toISOString() }).eq("id", p.id));
-      const e: Any[] = [{ jid: p.jid, telefone: p.telefone, texto: p.texto }];
-      if (["com_dara", "pergunta_dara"].includes(p.status)) e.push({ telefone: await secret("dara_whatsapp"), texto: `Não precisa responder ${p.nome_cliente || ""} ${p.telefone}: o Thiago já respondeu.` });
-      return e;
-    }
     case "propor_alterar_ficha":
       if (p.campo === "observacao") await mudaExtra(p.driver_id, (x) => { x.observacao = p.valor; });
       else falha(await admin.from("profiles").update({ [({ telefone: "phone", telefone2: "phone2", email: "email", dia_pagamento: "payment_day_of_week" } as Any)[p.campo]]: p.valor }).eq("id", p.driver_id));
@@ -299,7 +286,7 @@ const FERRAMENTAS = [
   { name: "listar_veiculos", description: "Carros com cor, ano, aluguel, motorista e se está disponível." },
   { name: "consultar_veiculo", description: "Motorista, aluguel e despesas de um carro.", parameters: obj({ veiculo: VEI, inicio: s("Início AAAA-MM-DD (opcional)"), fim: s("Fim AAAA-MM-DD (opcional)") }, ["veiculo"]) },
   { name: "consultar_financeiro", description: "Recebido, em aberto, despesas e ganhos de aplicativo no período.", parameters: obj({ inicio: s("AAAA-MM-DD"), fim: s("AAAA-MM-DD") }, ["inicio", "fim"]) },
-  { name: "listar_pendencias", description: "Conversas abertas no WhatsApp da locadora e mensagens esperando aprovação no app." },
+  { name: "listar_pendencias", description: "Mensagens esperando aprovação no app." },
   { name: "consultar_dados", description: `Lê qualquer informação do MOTORA quando as outras consultas não bastarem. Só lê. Tabelas: ${Object.entries(TABELAS).map(([t, c]) => `${t} (${c})`).join("; ")}.`, parameters: obj({ tabela: s("Nome da tabela"), colunas: s("Colunas separadas por vírgula (opcional)"), filtros: { type: "ARRAY", description: "Filtros (opcional)", items: obj({ coluna: s("Coluna"), op: s("eq, neq, gt, gte, lt, lte, ilike ou is"), valor: s("Valor") }, ["coluna", "op", "valor"]) }, ordem: s("Coluna para ordenar (opcional)"), decrescente: { type: "BOOLEAN", description: "Ordem decrescente (opcional)" }, limite: n("Máximo de linhas, até 100") }, ["tabela"]) },
   { name: "ler_manual_do_app", description: "Lê o manual completo de como o MOTORA funciona (regras, telas, cobranças, robô). Use quando perguntarem como algo funciona ou quando não souber o caminho." },
   { name: "buscar_codigo", description: "Procura um texto no código da tela do app (index.html) e devolve as linhas.", parameters: obj({ texto: s("Texto a procurar") }, ["texto"]) },
@@ -315,7 +302,6 @@ const FERRAMENTAS = [
   { name: "propor_mensagem_motorista", description: "Enviar uma mensagem de WhatsApp a um motorista. Escreva o texto pronto, curto e educado, em nome da locadora.", parameters: obj({ motorista: MOT, texto: s("Texto final") }, ["motorista", "texto"]) },
   { name: "propor_mensagem_todos", description: "Enviar a mesma mensagem a todos os motoristas. Sem nome de pessoa no texto.", parameters: obj({ texto: s("Texto final") }, ["texto"]) },
   { name: "propor_cobrar_atraso", description: "Cobrança do valor vencido de um motorista; o texto e o valor são montados pelo sistema. Para cobrar vários, chame uma vez por motorista.", parameters: obj({ motorista: MOT }, ["motorista"]) },
-  { name: "propor_responder_cliente", description: "Responder uma pessoa que escreveu para a locadora.", parameters: obj({ cliente: s("Nome ou número"), texto: s("Texto final") }, ["cliente", "texto"]) },
   { name: "propor_aluguel_veiculo", description: "Mudar o aluguel semanal de um carro.", parameters: obj({ veiculo: VEI, valor: n("Reais por semana") }, ["veiculo", "valor"]) },
   { name: "propor_alterar_ficha", description: "Mudar telefone, telefone2, email, dia_pagamento ou observacao do motorista.", parameters: obj({ motorista: MOT, campo: s("telefone, telefone2, email, dia_pagamento ou observacao"), valor: s("Novo valor") }, ["motorista", "campo", "valor"]) },
   { name: "propor_devolucao_informada", description: "Registrar que o motorista informou a devolução do carro.", parameters: obj({ motorista: MOT }, ["motorista"]) },

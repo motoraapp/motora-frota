@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { chaveFone, lerComando, escolher, extensao, saudacao, foneBonito, escolherConversa, ofertaVeiculo, valoresConferem, promptCliente, chaveContato, textoDara, avisoDaraValido, promptDara, lerDecisao, textoDaraSim, textoDaraMotorista, nivelPorPalavras, lerNivel } from '../../supabase/functions/motora-robo/comandos.ts';
+import { chaveFone, lerComando, escolher, extensao } from '../../supabase/functions/motora-robo/comandos.ts';
 import { tentarGemini } from '../../supabase/functions/motora-push/gemini.ts';
-import { textoDe, contatoOculto, ehDoRobo, criarRobo, empacotar, abrirPacote, numeroBR, mascarar, soBrasil, separarPix } from '../nucleo.js';
+import { textoDe, ehDoRobo, criarRobo, empacotar, abrirPacote, numeroBR, mascarar, soBrasil, separarPix } from '../nucleo.js';
 
 // motoristas cadastrados e dono nos testes; Dara (5562900000000) e 5562966667777 NÃO estão aqui
 const PERMITIDOS = ['5562911112222', '5562999999999', '5562999998888', '5562988888888', '5562977777777', '5562955556666', '5562933334444', '5562922223333', '5562944445555', '556233334444', '5562992661879'];
@@ -258,11 +258,11 @@ test('servidor que não responde: a chamada desiste em 20 s e o robô segue', as
   assert.ok(t.logs.some((l) => /não respondeu em 20 s/.test(l)), t.logs.join('\n'));
 });
 
-test('servidor lento: a rodada do atendimento não se acumula na fila das mensagens', async () => {
-  const t = await ligado({ atendimento_fila: () => new Promise(() => {}) });
-  for (let i = 0; i < 5; i++) t.robo.cicloAtendimento(); // o laço chama a cada 20 s, mesmo com a anterior presa
+test('servidor lento: o sinal de vida não se acumula na fila das mensagens', async () => {
+  const t = await ligado({ vivo: () => new Promise(() => {}) });
+  for (let i = 0; i < 5; i++) t.robo.cicloVivo(); // o laço chama a cada 20 s, mesmo com a anterior presa
   await t.avancar(100000);
-  assert.equal(acoes(t, 'atendimento_fila').length, 1);
+  assert.equal(acoes(t, 'vivo').length, 1);
 });
 
 test('restaurar: zip antigo apaga e segue; sem sessão segue', async () => {
@@ -659,21 +659,7 @@ test('IA: modelo ocupado passa para o próximo, e chave errada para', async () =
   } finally { globalThis.fetch = antigo; }
 });
 
-test('atendimento: saudação, número e para quem vai a resposta da Dara', () => {
-  assert.match(saudacao('João Silva', new Date('2026-11-03T12:00:00Z')), /^Bom dia, João! .*Motora Locadora.*Thiago ou a Dara/);
-  assert.match(saudacao('', new Date('2026-11-03T18:00:00Z')), /^Boa tarde! /);
-  assert.match(saudacao('Ana', new Date('2026-11-03T23:00:00Z')), /^Boa noite, Ana!/);
-  assert.equal(foneBonito('5562999998888'), '(62) 99999-8888');
-  assert.match(textoDara('5562999998888', 'quer alugar'), /ocupado em corrida[\s\S]*\(62\) 99999-8888[\s\S]*quer alugar[\s\S]*SIM ou NÃO/);
-  const a = { id: '1', chave: chaveFone('5562999998888'), nome: 'A', telefone: '5562999998888' };
-  const b = { id: '2', chave: chaveFone('5562911112222'), nome: 'B', telefone: '5562911112222' };
-  assert.equal(escolherConversa([a], '').conversa.id, '1');
-  assert.ok(escolherConversa([a, b], '').resposta);
-  assert.equal(escolherConversa([a, b], '*B (62) 91111-2222:* oi').conversa.id, '2');
-  assert.ok(escolherConversa([a], '*C (62) 93333-4444:* oi').resposta);
-});
-
-test('atendimento: reconhece as mensagens do próprio robô', () => {
+test('reconhece as mensagens do próprio robô', () => {
   assert.equal(ehDoRobo('3EB04D4F5241AB'), true);
   assert.equal(ehDoRobo('3EB0FFFF'), false);
 });
@@ -681,76 +667,9 @@ test('atendimento: reconhece as mensagens do próprio robô', () => {
 
 
 
-test('atendimento: aviso à Dara sobre motorista traz nome, mensagem e como encerrar', () => {
-  const t = textoDaraMotorista('Soyer Marshall', '5562999998888', ['O carro quebrou'], 10);
-  assert.match(t, /Soyer Marshall \(62\) 99999-8888/);
-  assert.match(t, /O carro quebrou/);
-  assert.match(t, /há 10 minutos/);
-  assert.match(t, /ENCERRAR/);
-});
-
-test('atendimento: urgência da mensagem do motorista', () => {
-  for (const t of ['ok', 'Obrigado!', 'valeu 👍', 'Muito obrigada', '👍', 'blz, bom dia']) assert.equal(nivelPorPalavras(t), 'agradecimento', t);
-  for (const t of ['Bati o carro', 'sofri um acidente', 'me roubaram', 'o carro quebrou', 'não liga mais']) assert.equal(nivelPorPalavras(t), 'urgente', t);
-  for (const t of ['ok, mas quando vence o aluguel?', 'posso trocar o dia?']) assert.equal(nivelPorPalavras(t), null, t);
-  const resp = (x) => ({ candidates: [{ content: { parts: [{ text: x }] } }] });
-  assert.equal(lerNivel(resp('{"nivel":"normal"}')), 'normal');
-  assert.equal(lerNivel(resp('{"nivel":"qualquer"}')), null);
-  assert.match(textoDaraMotorista('A', '5562999998888', ['x'], 1, 'urgente'), /^🚨 \*URGENTE\*[\s\S]*há 1 minuto\./);
-});
-
-test('atendimento: conta empresarial e número escondido', async () => {
+test('texto de conta empresarial', () => {
   assert.equal(textoDe({ templateMessage: { hydratedTemplate: { hydratedContentText: 'Olá' } } }), 'Olá');
   assert.equal(textoDe({ interactiveMessage: { body: { text: 'Oi' } } }), 'Oi');
-  assert.equal(contatoOculto('123456789012@lid'), 'oculto 789012');
-  assert.equal(chaveContato('oculto 789012'), 'oculto789012');
-  assert.equal(chaveContato('(62) 99999-8888'), chaveFone('5562999998888'));
-  assert.equal(chaveContato('14155550123456'), '14155550123456');
-  assert.equal(foneBonito('oculto 789012'), '(contato oculto 789012)');
-  const a = { id: '1', chave: 'oculto789012', nome: 'A', telefone: 'oculto 789012' }, b = { id: '2', chave: 'x', nome: 'B', telefone: '5562911112222' };
-  assert.equal(escolherConversa([a, b], '*A (contato oculto 789012):* oi').conversa.id, '1');
-  // número escondido pelo WhatsApp: desde 04/12/2026 é ignorado (teste "número escondido pelo WhatsApp: texto ignorado")
-});
-
-test('atendimento: textos da Dara e nada sai para ela pelo robô', async () => {
-  assert.equal(lerDecisao('Sim, pode'), 'sim');
-  assert.equal(lerDecisao('não'), 'nao');
-  assert.equal(lerDecisao('nao posso'), 'nao');
-  assert.equal(lerDecisao('nova conversa'), null);
-  assert.equal(lerDecisao('simples'), null);
-  assert.match(textoDaraSim('5562999998888', ['oi']), /oi[\s\S]*ENCERRAR/);
-  const t = await ligado({
-    atendimento: (r) => r(200, { tratado: true, lead_id: 'L9', guardar: true }),
-    atendimento_fila: (r) => r(200, { chamadas: [{ id: 'L9', telefone: '5562900000000', segurar: true, textos: ['Resumo'] }] }),
-    atendimento_ok: (r) => r(200, { ok: true }),
-  });
-  const audio = { key: { id: 'A1', remoteJid: FONE, fromMe: false }, messageTimestamp: agoraSeg(), message: { audioMessage: {} } };
-  await receber(t, audio);
-  const p = t.robo.cicloAtendimento(); await t.avancar(30000); await p;
-  assert.deepEqual(t.sockets[0].enviadas, []); // a Dara não recebe mais pelo robô (pedido do dono, 04/12/2026)
-});
-
-test('atendimento: aviso escrito pela IA precisa ter os dados', () => {
-  const d = { fone: '5562999998888', motorista: false };
-  assert.equal(avisoDaraValido('Oi Dara! O (62) 99999-8888 quer alugar. Responde SIM ou NÃO?', d), true);
-  assert.equal(avisoDaraValido('Oi Dara! Alguém quer alugar. SIM ou NÃO?', d), false);
-  assert.equal(avisoDaraValido('Oi Dara! O (62) 99999-8888 quer alugar.', d), false);
-  const m = { fone: '5562999998888', motorista: true, mensagens: ['Bati o carro'] };
-  assert.equal(avisoDaraValido('Dara, (62) 99999-8888 disse: Bati o carro. Para sair, ENCERRAR.', m), true);
-  assert.equal(avisoDaraValido('Dara, (62) 99999-8888 bateu. Para sair, ENCERRAR.', m), false);
-  assert.match(promptDara({ fone: '5562999998888', resumo: 'x', motorista: false }), /suposição/);
-});
-
-test('atendimento: valores de quem quer alugar', () => {
-  const o = ofertaVeiculo({ model: 'HB20S', color: 'Prata', year: '2023', rent_amount: '750' });
-  assert.deepEqual([o.aluguel, o.caucao, o.metade, o.retirada, o.restante], [750, 1500, 750, 1500, 750]);
-  assert.equal(ofertaVeiculo({ model: 'X', rent_amount: null }).caucao, null);
-  assert.equal(valoresConferem('Sai por R$ 750,00 e a caução R$ 1.500,00, mínimo R$ 100,00 por semana.', [o]), true);
-  assert.equal(valoresConferem('Sai por 750 reais.', [o]), true);
-  assert.equal(valoresConferem('Sai por R$ 700,00.', [o]), false);
-  assert.equal(valoresConferem('Parcela de 125 reais.', [o]), false);
-  assert.equal(valoresConferem('Temos um HB20S prata 2023 disponível!', []), true);
-  assert.match(promptCliente([], ['oi']), /Nenhum carro disponível/);
 });
 
 // ---------- pedido do dono (06/12/2026): de minuto em minuto o robô confere a última mensagem do dono e responde ----------
@@ -905,12 +824,10 @@ test('número escondido pelo WhatsApp: texto ignorado (não dá para saber se é
 });
 test('nada sai para a Dara nem para cliente, mesmo se a função pedir', async () => {
   const t = await ligado({
-    atendimento: (r) => r(200, { tratado: true, lead_id: 'L1', guardar: true, envios: [{ telefone: DARA, texto: 'Dara, veja' }, { jid: ESTRANHO, telefone: '5562966667777', texto: 'Olá cliente' }] }),
-    atendimento_fila: (r) => r(200, { chamadas: [{ id: 'L1', telefone: DARA, textos: ['Dara, aqui'] }] }),
-    atendimento_ok: (r) => r(200, { ok: true }),
+    atendimento: (r) => r(200, { tratado: true, envios: [{ telefone: DARA, texto: 'Dara, veja' }, { jid: ESTRANHO, telefone: '5562966667777', texto: 'Olá cliente' }] }),
   });
   await receber(t, texto('o carro quebrou'));
-  const p = t.robo.cicloAtendimento(); await t.avancar(30000); await p;
+  const p = t.robo.cicloVivo(); await t.avancar(30000); await p;
   const destinos = t.sockets[0].enviadas.map((e) => e[0]);
   assert.ok(!destinos.some((d) => d.startsWith(DARA) || d === ESTRANHO), destinos.join(','));
 });
@@ -931,10 +848,12 @@ test('não lê nem responde nada que chega', async () => {
   assert.equal(t.sockets[0].enviadas.length, 0);
   assert.equal(t.estado.baixou, undefined);
 });
-test('ciclo de atendimento só dá sinal de vida: nada é enviado, nem a motorista', async () => {
-  const t = await ligado({ atendimento_fila: (r) => r(200, { chamadas: [{ id: 'L1', telefone: '5562911112222', textos: ['oi'] }] }) });
-  const p = t.robo.cicloAtendimento(); await t.avancar(30000); await p;
-  assert.equal(acoes(t, 'atendimento_fila').length, 1);
+// pedido do dono (09/12/2026): o atendimento que passava pela Dara saiu do código; sobrou só o sinal de vida
+test('sinal de vida: chama só a ação vivo, sem nada do atendimento da Dara', async () => {
+  const t = await ligado();
+  const p = t.robo.cicloVivo(); await t.avancar(30000); await p;
+  assert.equal(acoes(t, 'vivo').length, 1);
+  assert.deepEqual(t.chamadas.filter((c) => /^atendimento_|locadora_respondeu/.test(c.acao)), []);
   assert.equal(t.sockets[0].enviadas.length, 0);
 });
 test('proteção: "digitando..." antes de enviar e freio quando o WhatsApp encerra a conta', async () => {
