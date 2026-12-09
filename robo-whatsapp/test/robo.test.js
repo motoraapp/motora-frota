@@ -226,6 +226,45 @@ test('restaurar: conexão boa grava arquivos', async () => {
   assert.equal(fs.readFileSync(path.join(t.robo.PASTA, 'creds.json'), 'utf8'), CREDS);
 });
 
+// bug de 08/12/2026: ao ligar, o robô apagava a conexão local (boa) e baixava a cópia do Supabase, que tinha chaves
+// velhas; o WhatsApp não conseguia decifrar as mensagens ("Invalid PreKey ID") e depois encerrou o aparelho (401)
+test('restaurar: conexão local boa é mantida e a cópia nem é baixada', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'p-'));
+  const t = montar({ sessao: pacote(d, { 'creds.json': CREDS.replace('"x"', '"velha"') }) });
+  fs.writeFileSync(path.join(t.robo.PASTA, 'creds.json'), CREDS);
+  fs.writeFileSync(path.join(t.robo.PASTA, 'session-123.json'), 'chave nova');
+  assert.equal(await t.robo.restaurar(), true);
+  assert.equal(fs.readFileSync(path.join(t.robo.PASTA, 'creds.json'), 'utf8'), CREDS);
+  assert.equal(fs.readFileSync(path.join(t.robo.PASTA, 'session-123.json'), 'utf8'), 'chave nova');
+  assert.equal(acoes(t, 'sessao_baixar').length, 0);
+});
+
+test('restaurar: conexão local cortada é trocada pela cópia guardada', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'p-'));
+  const t = montar({ sessao: pacote(d, { 'creds.json': CREDS }) });
+  fs.writeFileSync(path.join(t.robo.PASTA, 'creds.json'), '{"account":');
+  assert.equal(await t.robo.restaurar(), true);
+  assert.equal(fs.readFileSync(path.join(t.robo.PASTA, 'creds.json'), 'utf8'), CREDS);
+});
+
+test('servidor que não responde: a chamada desiste em 20 s e o robô segue', async () => {
+  let n = 0;
+  const t = montar({ rotas: { parear_ver: (resp) => (++n === 1 ? new Promise(() => {}) : resp(200, {})) } });
+  const p = t.robo.verificarPareamento();
+  await t.avancar(20000);
+  await p; // não fica preso para sempre
+  await t.robo.verificarPareamento();
+  assert.equal(n, 2);
+  assert.ok(t.logs.some((l) => /não respondeu em 20 s/.test(l)), t.logs.join('\n'));
+});
+
+test('servidor lento: a rodada do atendimento não se acumula na fila das mensagens', async () => {
+  const t = await ligado({ atendimento_fila: () => new Promise(() => {}) });
+  for (let i = 0; i < 5; i++) t.robo.cicloAtendimento(); // o laço chama a cada 20 s, mesmo com a anterior presa
+  await t.avancar(100000);
+  assert.equal(acoes(t, 'atendimento_fila').length, 1);
+});
+
 test('restaurar: zip antigo apaga e segue; sem sessão segue', async () => {
   const t = montar({ sessao: Buffer.from('PK antigo') });
   assert.equal(await t.robo.restaurar(), false);

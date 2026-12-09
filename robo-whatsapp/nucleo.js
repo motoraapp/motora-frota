@@ -14,6 +14,7 @@ const LIMITE_POR_HORA = 20; // o servidor ainda limita mais nos 2 primeiros dias
 const DIGITANDO = [3000, 7000]; // "digitando..." antes de cada mensagem, como uma pessoa
 const FORMATO = 'motora-baileys-1';
 const MIN = 60000;
+const PRAZO_MOTORA = 20000; // espera máxima por uma resposta da função motora-robo
 
 export const relogioReal = {
   agora: () => Date.now(),
@@ -133,12 +134,17 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
   const pareado = () => !!(creds && creds.account && creds.me && creds.me.id);
   const limparLocal = () => { fs.rmSync(PASTA, { recursive: true, force: true }); fs.mkdirSync(PASTA, { recursive: true }); };
 
+  // toda chamada ao MOTORA tem prazo: uma resposta que nunca chega não pode prender a fila do robô (revisão de 09/12/2026)
   async function motoraBruto(acao, extra = {}) {
-    const r = await fetchFn(URL_ROBO, {
+    const parar = new AbortController();
+    let timer = null;
+    const prazo = new Promise((_, falha) => { timer = relogio.setTimeout(() => { parar.abort(); falha(new Error(`o MOTORA não respondeu em ${PRAZO_MOTORA / 1000} s (${acao})`)); }, PRAZO_MOTORA); });
+    const r = await Promise.race([fetchFn(URL_ROBO, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-robo-token': chave },
       body: JSON.stringify({ acao, ...extra }),
-    });
+      signal: parar.signal,
+    }), prazo]).finally(() => relogio.clearTimeout(timer));
     if (r.status === 403) throw new Error('Chave do robô errada.');
     let corpo = {};
     try { corpo = await r.json(); } catch { /* resposta sem conteúdo */ }
@@ -155,6 +161,11 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
   // ---------- conexão guardada no Supabase ----------
   const existeGuardada = async () => !!(await motora('sessao_existe')).existe;
   async function restaurar() {
+    // a conexão local é a mais nova: só usa a cópia guardada quando ela falta ou está cortada (bug de 08/12/2026:
+    // a cópia tinha chaves velhas, as mensagens não eram decifradas e o WhatsApp encerrou o aparelho)
+    let local = null;
+    try { local = fs.readFileSync(path.join(PASTA, 'creds.json'), 'utf8'); } catch { /* sem conexão local */ }
+    if (credsValido(local)) { log('Conexão do WhatsApp local mantida.'); return true; }
     limparLocal();
     for (let i = 0; !encerrado; i++) {
       try {
@@ -819,9 +830,13 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
       }
     }
   }
+  // uma rodada por vez: com o servidor lento, as rodadas não se acumulam na frente das mensagens do dono (revisão de 09/12/2026)
+  let rodadaAtendimento = null;
   function cicloAtendimento() {
+    if (rodadaAtendimento) return rodadaAtendimento;
     filaRecebidas = filaRecebidas.then(chamarDara).catch((e) => log('Erro no atendimento:', e.message));
-    return filaRecebidas;
+    rodadaAtendimento = filaRecebidas.finally(() => { rodadaAtendimento = null; });
+    return rodadaAtendimento;
   }
 
   async function receberArquivo(msg, arq, telefone, jid) {
