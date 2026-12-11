@@ -82,7 +82,7 @@ body {
 }
 
 .badge {
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-family: var(--mono);
   padding: 2px 7px;
   border-radius: 999px;
@@ -253,7 +253,7 @@ body {
   background: linear-gradient(90deg, #1b222e, #364154);
   color: #cbd5e1;
   font-family: var(--mono);
-  font-size: 0.58rem;
+  font-size: 0.7rem;
   font-weight: 700;
   writing-mode: vertical-rl;
   display: flex;
@@ -286,7 +286,7 @@ body {
 
 .usbc-label {
   font-family: var(--mono);
-  font-size: 0.58rem;
+  font-size: 0.7rem;
   color: #64748b;
 }
 
@@ -346,7 +346,7 @@ body {
 
 .state-pill-ext {
   font-family: var(--mono);
-  font-size: 0.66rem;
+  font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   padding: 3px 9px;
@@ -390,7 +390,7 @@ body {
   background: rgba(15, 23, 42, 0.78);
   color: #94a3b8;
   font-family: var(--mono);
-  font-size: 0.64rem;
+  font-size: 0.7rem;
   font-weight: 700;
   padding: 5px 10px;
   border-radius: 999px;
@@ -513,7 +513,7 @@ body {
 
 .pill-live {
   font-family: var(--mono);
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-weight: 700;
   padding: 3px 8px;
   border-radius: 999px;
@@ -560,7 +560,7 @@ body {
   font-size: 0.76rem;
   color: #94a3b8;
   background: rgba(56, 189, 248, 0.06);
-  border-left: 3px solid var(--accent);
+  border: 1px solid rgba(56, 189, 248, 0.22);
   padding: 8px 10px;
   border-radius: 6px;
   line-height: 1.35;
@@ -583,7 +583,7 @@ body {
 }
 
 .metric-label {
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   color: var(--muted);
 }
 
