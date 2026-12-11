@@ -1,7 +1,7 @@
 // Integração segura com o Hub do computador (Antigravity, atalhos aprendidos, TV Box e jobs).
 // Não repete automaticamente /api/send (evita efeitos duplicados) e nunca vaza tokens em logs.
 
-import { STORAGE_KEYS, TV_BOX_CONFIG, getHubConfig, safeGet, safeRemove, safeSet } from '../core/config.js';
+import { STORAGE_KEYS, TV_BOX_CONFIG, getHubConfig, randomHex, safeGet, safeRemove, safeSet } from '../core/config.js';
 import { aguardarComSinal, fetchComTimeout } from '../core/network.js';
 import { sanitizarConteudoExterno } from '../security/commands.js';
 
@@ -126,9 +126,17 @@ export class AntigravityClient {
         }
         desde = Number(d?.total || desde);
         falhas = 0;
-        if (d?.estado === 'pronto') return;
+        if (d?.estado === 'pronto') {
+          // Hub novo informa o resultado; Hub antigo (sem o campo) continua aceito como antes.
+          if (d?.resultado === 'erro' || d?.resultado === 'cancelada') {
+            const e = new Error(d.resultado === 'erro' ? 'tarefa-com-erro' : 'tarefa-cancelada');
+            e.hubResultado = d.resultado;
+            throw e;
+          }
+          return;
+        }
       } catch (err) {
-        if (err?.name === 'AbortError') throw err;
+        if (err?.name === 'AbortError' || err?.hubResultado) throw err;
         if (err?.status === 404) throw new Error('job-sumiu');
         if (err?.status === 401) throw new Error('token');
         falhas++;
@@ -163,7 +171,8 @@ export class AntigravityClient {
     let ultimoAgente = '';
 
     try {
-      const payload = { text: taskFinal, job: true };
+      // requestId: o Hub devolve o mesmo job se o envio chegar duas vezes (idempotência)
+      const payload = { text: taskFinal, job: true, requestId: 'req-' + Date.now().toString(36) + '-' + randomHex(8) };
       if (authorization) {
         payload.authorization = {
           actionId: authorization.actionId,
@@ -231,6 +240,10 @@ export class AntigravityClient {
       this.isWorking = false;
       const msg = err.status === 401 || err.message === 'token'
         ? 'O token do PC está errado. Confira na engrenagem.'
+        : err.hubResultado === 'erro'
+          ? 'O Antigravity não conseguiu terminar a tarefa: deu erro no PC.'
+        : err.hubResultado === 'cancelada'
+          ? 'A tarefa no PC foi cancelada.'
         : err.status === 403
           ? 'O Hub do PC exigiu confirmação explícita para esta operação sensível.'
           : err.status === 409

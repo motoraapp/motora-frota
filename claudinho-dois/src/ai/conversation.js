@@ -20,6 +20,7 @@ import {
   interpretarConfirmacao,
   origemPodeAutorizar,
   requerConfirmacao,
+  usuarioPediuAcao,
   verificarAutorizacao,
 } from '../security/authorization.js';
 import { extrairEValidarComandos } from '../security/commands.js';
@@ -409,7 +410,6 @@ Personalidade e jeito de falar:
       // Processa comandos validados por esquema estrito
       let delegatedTask = null;
       let confirmTask = null;
-      let shouldReload = false;
 
       for (const cmd of allCommands) {
         if (cmd.action === 'mood' || cmd.action === 'led' || cmd.action === 'brightness' || cmd.action === 'timer') {
@@ -420,8 +420,6 @@ Personalidade e jeito de falar:
           delegatedTask = '#atalho:' + cmd.id;
         } else if (cmd.action === 'ask_confirm') {
           confirmTask = cmd.task;
-        } else if (cmd.action === 'reload') {
-          shouldReload = true;
         }
       }
 
@@ -431,6 +429,12 @@ Personalidade e jeito de falar:
           origem: source,
         });
         this.log('AUTH', `Confirmação pendente criada (id=${this.pendingAuthAction.actionId}).`, 'warn');
+      }
+
+      if (delegatedTask && !usuarioPediuAcao(clean)) {
+        // A IA não decide sozinha mandar tarefa ao PC: a fala atual precisa pedir uma ação.
+        this.log('SECURITY', 'Tarefa sugerida pela IA ignorada: a fala atual não pediu ação no PC.', 'warn');
+        delegatedTask = null;
       }
 
       if (delegatedTask) {
@@ -458,9 +462,6 @@ Personalidade e jeito de falar:
         await this.speechQueue.whenIdle();
       }
 
-      if (shouldReload && !this.state.isBusyForReload() && !this.antigravity.isWorking) {
-        this.onHardwareCommand({ action: 'reload' });
-      }
     } catch (err) {
       if (err?.name === 'AbortError' || !this.state.isCurrent(op.id)) return;
       const info = classificarErroRede(err);

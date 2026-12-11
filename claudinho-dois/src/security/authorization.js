@@ -136,6 +136,18 @@ const PERGUNTA_SOBRE_AGY =
 const DIRETIVA_PARA_AGY =
   /\b(?:pede|pe[cç]a|manda|mande|fala|fale|chama|chame|usa|use|envia|envie|passa|passe|diz|diga|solicita|solicite|abre|abra|roda|rode|executa|execute)\s+(?:pro|para\s+o|ao|o|pelo|com\s+o)?\s*(?:anti\s*-?\s*gravit(?:y|i|e)?|anti\s*-?\s*gravidade|agy)\b|^\s*(?:(?:ei|oi|ok|claudinho)[\s,:.!-]+)*(?:anti\s*-?\s*gravit(?:y|i|e)?|anti\s*-?\s*gravidade|agy)\s*[,:.!-]\s*\S/i;
 
+// A IA só pode delegar ao PC quando a fala ATUAL do usuário pede uma ação (verbo de ação),
+// e nunca quando é pergunta informativa sobre o Antigravity.
+const VERBO_DE_ACAO =
+  /(?:^|[^a-zà-ú])(abr[aei]\w*|fech[aeo]\w*|lig[aeu]\w*|deslig\w*|cri[aeo]\w*|fa[cçz]\w*|rod[aeo]\w*|execut\w*|instal\w*|desinstal\w*|mand[aeo]\w*|envi[aeo]\w*|pesquis\w*|procur\w*|busc[aeo]\w*|list[aeo]\w*|verific\w*|confer\w*|mostr\w*|tir[aeo]\w*|captur\w*|atualiz\w*|corrig\w*|consert\w*|arrum\w*|edit\w*|alter\w*|mud[aeo]\w*|troc[aeo]\w*|apag\w*|exclu\w*|remov\w*|limp[aeo]\w*|baix[aeo]\w*|salv[aeo]\w*|copi[aeo]\w*|mov[aeo]\w*|renome\w*|organiz\w*|pause\w*|paus[aeo]\w*|aument\w*|diminu\w*|abaix\w*|sub[aei]\w*|coloc\w*|bot[aeo]\w*|escrev\w*|digit\w*|clic\w*|aperte?\w*|cham[aeo]\w*|pe[cçd][aeo]\w*|pergunt\w*|implement\w*|adicion\w*|public\w*|test[aeo]\w*|compil\w*|reinici\w*|conect\w*|desconect\w*|ativ[aeo]\w*|desativ\w*|configur\w*|ajust\w*|toc[aeo]\w*|assist\w*|prepar\w*|gere?\w*|gerar|calcul\w*|analis\w*|l[eê]|leia|ler|v[eê]|veja|ver|olh[aeo]\w*)(?=$|[^a-zà-ú])/i;
+
+export function usuarioPediuAcao(texto) {
+  const t = String(texto ?? '').trim();
+  if (!t) return false;
+  if (PERGUNTA_SOBRE_AGY.test(t)) return false;
+  return VERBO_DE_ACAO.test(t);
+}
+
 export function ehPedidoAntigravityExplicito(texto, { hasHubConfig = false } = {}) {
   const clean = String(texto ?? '').trim();
   if (!clean) return { shouldRoute: false, task: '' };

@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
@@ -744,9 +744,12 @@ test('15. Streaming inicia síntese antes do fim da resposta da IA e Hub bloquei
   assert.equal(events[1], 'second-chunk-sent');
 });
 
-test('16. Regras de segurança do Hub (destrutivo, anti-replay, path traversal) presentes e íntegras', () => {
-  const hubPath = 'C:\\Users\\User\\Desktop\\Dara\\hub\\server.js';
-  const hubCode = readFileSync(hubPath, 'utf8');
+// O Hub fica no PC (fora deste repositório): no GitHub Actions o teste é pulado, com o motivo.
+const HUB_PATH = process.env.CLAUDINHO_HUB || 'C:\\Users\\User\\Desktop\\Dara\\hub\\server.js';
+test('16. Regras de segurança do Hub (destrutivo, anti-replay, path traversal, idempotência, resultado) presentes e íntegras', { skip: existsSync(HUB_PATH) ? false : 'Hub do PC não está nesta máquina' }, () => {
+  const hubCode = readFileSync(HUB_PATH, 'utf8');
+  assert.match(hubCode, /pedidosVistos/);
+  assert.match(hubCode, /job\.resultado = deuErro/);
   assert.match(hubCode, /ehOperacaoDestrutivaHub/);
   assert.match(hubCode, /validarAutorizacaoUnicaHub/);
   assert.match(hubCode, /caminhoImagemSeguro/);

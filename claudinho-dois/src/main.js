@@ -458,9 +458,6 @@ export function bootstrapClaudinho() {
         log('AMOLED', `Brilho ajustado para ${cmd.value}%`, 'warn');
       } else if (cmd.action === 'timer') {
         startBoardTimer(cmd.seconds, cmd.label);
-      } else if (cmd.action === 'reload') {
-        log('AGY', 'Atualização solicitada pelo Antigravity. Recarregando com segurança...', 'warn');
-        setTimeout(() => window.location.reload(), 900);
       }
     },
     onPasswordVoice: (text) => {

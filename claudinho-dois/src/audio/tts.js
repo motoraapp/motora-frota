@@ -39,6 +39,22 @@ export function dividirEmSegmentosFala(texto, maxLen = 190) {
   return segmentos;
 }
 
+// Abreviações comuns em pt-BR que terminam com ponto mas não encerram a frase.
+const ABREVIACOES = /(?:^|[\s(])(?:sr|sra|srta|dr|dra|prof|profa|eng|av|r|n|nº|no|pág|pag|cap|etc|ex|obs|tel|cel|aprox|min|máx|max|qtd|vol|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez|s\.a|ltda|vs)\.$/i;
+
+// Primeiro fim de frase real (pontuação seguida de espaço/fim), pulando abreviações.
+function acharFimDeFrase(texto) {
+  const re = /[.!?…]+(?:\s+|$)/g;
+  let m;
+  while ((m = re.exec(texto))) {
+    const ate = m.index + m[0].length;
+    const antes = texto.slice(0, m.index + m[0].trimEnd().length);
+    if (m[0][0] === '.' && m[0].trimEnd() === '.' && ABREVIACOES.test(antes)) continue;
+    return [texto.slice(0, ate), texto.slice(0, ate)];
+  }
+  return null;
+}
+
 // Extrator incremental de frases para streaming de texto da IA
 export class StreamingSentenceChunker {
   constructor({ minSentenceChars = 24, maxBufferChars = 175 } = {}) {
@@ -62,7 +78,7 @@ export class StreamingSentenceChunker {
 
     let working = speakable;
     while (working.length >= this.minSentenceChars) {
-      const m = working.match(/^([\s\S]*?[.!?…]+(?:\s+|$))/);
+      const m = acharFimDeFrase(working);
       if (m && m[1].trim().length >= this.minSentenceChars) {
         const clean = limparTextoParaFala(m[1]);
         if (clean) out.push(clean);

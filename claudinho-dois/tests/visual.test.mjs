@@ -159,7 +159,13 @@ test('piscada dura entre 0,14 e 0,22 s, fecha e reabre sem depender de FPS', () 
   const b = new BlinkController();
   b.nextBlink = 1;
   const seen = [];
-  for (let t = 0; t < 1.5; t += 0.005) seen.push([t, b.update(t, true)]);
+  const orig = Math.random;
+  Math.random = () => 0.5; // sem piscada dupla (sorteada em 15% das vezes; medida no teste seguinte)
+  try {
+    for (let t = 0; t < 1.5; t += 0.005) seen.push([t, b.update(t, true)]);
+  } finally {
+    Math.random = orig;
+  }
   const closed = seen.filter(([, v]) => v > 0.05);
   assert.ok(closed.length > 0, 'piscou');
   const dur = closed[closed.length - 1][0] - closed[0][0];

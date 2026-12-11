@@ -83,9 +83,7 @@ export function validarComandoIA(rawCmd, { atalhosIds = null } = {}) {
     case 'close_screenshot': {
       return { ok: true, command: { action: 'close_screenshot' } };
     }
-    case 'reload': {
-      return { ok: true, command: { action: 'reload' } };
-    }
+    // 'reload' não é aceito: a IA não pode recarregar a página (atualização só pelo Service Worker em momento seguro).
     default:
       return { ok: false, reason: `ação não permitida: ${action || 'vazia'}` };
   }
