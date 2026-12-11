@@ -410,9 +410,46 @@ async function listaDeVozes(key: string) {
     return vozesDaLista(((await r.json())?.models || []).map((m: Any) => m.name));
   } catch { return [...VOZES_RESERVA]; }
 }
-async function fala(key: string, texto: string, prazoMs = 60000) {
-  const limpo = texto.replace(/[*_~`]/g, "").replace(/https?:\S+/g, "o link que mandei por escrito").trim();
+const NVIDIA_TTS_URL = "https://877104f7-e885-42b9-8de8-f6e4c6303969.invocation.api.nvcf.nvidia.com/v1/audio/synthesize";
+const NVIDIA_VOZ = "Magpie-Multilingual.PT-BR.Isabela";
+
+// extrai os bytes PCM de um WAV RIFF (pula o cabeçalho de 44 bytes)
+function pcmDeWav(wav: Uint8Array) {
+  if (wav.length > 44 && wav[0] === 82 && wav[1] === 73 && wav[2] === 70 && wav[3] === 70) {
+    let off = 12;
+    while (off + 8 <= wav.length) {
+      const tam = wav[off + 4] | (wav[off + 5] << 8) | (wav[off + 6] << 16) | (wav[off + 7] << 24);
+      if (wav[off] === 100 && wav[off + 1] === 97 && wav[off + 2] === 116 && wav[off + 3] === 97) return wav.subarray(off + 8, Math.min(wav.length, off + 8 + tam));
+      off += 8 + Math.max(0, tam);
+    }
+    return wav.subarray(44);
+  }
+  return wav;
+}
+async function falaNvidia(nvidiaKey: string, limpo: string, prazoMs: number) {
+  try {
+    const fd = new FormData();
+    fd.append("text", limpo);
+    fd.append("language", "pt-BR");
+    fd.append("voice", NVIDIA_VOZ);
+    fd.append("encoding", "LINEAR_PCM");
+    fd.append("sample_rate_hz", "22050");
+    const r = await fetch(NVIDIA_TTS_URL, { method: "POST", headers: { Authorization: `Bearer ${nvidiaKey}` }, body: fd, signal: AbortSignal.timeout(Math.min(20000, prazoMs)) });
+    if (!r.ok) { console.log("nvidia tts falhou", r.status); return null; }
+    const wav = new Uint8Array(await r.arrayBuffer());
+    if (wav.length <= 44) return null;
+    return mp3(pcmDeWav(wav), 22050);
+  } catch (e) { console.log("nvidia tts erro", String(e).slice(0, 120)); return null; }
+}
+async function fala(key: string | null, texto: string, prazoMs = 60000) {
+  const limpo = texto.replace(/🤖/g, "").replace(/[*_~`]/g, "").replace(/https?:\S+/g, "o link que mandei por escrito").trim();
   if (!limpo || limpo.length > 1500) return null;
+  const nvidiaKey = await secret("nvidia_api_key");
+  if (nvidiaKey) {
+    const nv = await falaNvidia(nvidiaKey, limpo, prazoMs);
+    if (nv) return nv;
+  }
+  if (!key) return null;
   const corpo = JSON.stringify({ contents: [{ parts: [{ text: `Leia em português do Brasil, em tom natural e simpático: ${limpo}` }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } } } });
   const r = await falarComReserva({
     vozes: await listaDeVozes(key),
@@ -425,11 +462,11 @@ async function fala(key: string, texto: string, prazoMs = 60000) {
     },
     log: (...a: unknown[]) => console.log(...a),
   });
-  return r ? mp3(decodeBase64(r.pcm)) : null;
+  return r ? mp3(decodeBase64(r.pcm), 24000) : null;
 }
-// o Google devolve som bruto (24 kHz, mono); o WhatsApp toca MP3
-function mp3(pcm: Uint8Array) {
-  const c = pcm.slice(0, pcm.length - (pcm.length % 2)), amostras = new Int16Array(c.buffer), enc = new Mp3Encoder(1, 24000, 48), partes: Uint8Array[] = [];
+// converte som bruto (mono, 16-bit) para MP3 para tocar no WhatsApp
+function mp3(pcm: Uint8Array, taxa = 24000) {
+  const c = pcm.slice(0, pcm.length - (pcm.length % 2)), amostras = new Int16Array(c.buffer), enc = new Mp3Encoder(1, taxa, 48), partes: Uint8Array[] = [];
   for (let i = 0; i < amostras.length; i += 1152) { const p = enc.encodeBuffer(amostras.subarray(i, i + 1152)); if (p.length) partes.push(new Uint8Array(p)); }
   const f = enc.flush(); if (f.length) partes.push(new Uint8Array(f));
   const fim = new Uint8Array(partes.reduce((t, p) => t + p.length, 0)); let n = 0;
@@ -444,9 +481,11 @@ Deno.serve(async (req) => {
     const { texto, audio, falar } = await req.json().catch(() => ({}));
     if (!audio) {
       const r = await atender(String(texto || "").trim().slice(0, 3000));
-      if (!falar) return json(r);
-      const key = await secret("gemini_key"); // só para teste do som
-      return json({ ...r, audio_b64: key && r.resposta ? await fala(key, r.resposta) : null });
+      if (!r.resposta || falar === false) return json(r);
+      const key = await secret("gemini_key");
+      const som = await fala(key, r.resposta, Math.max(10000, Math.min(45000, 125000 - (Date.now() - inicioPedido))));
+      const escrever = !som || /\bSIM\b|https?:|✅|⚠️/.test(r.resposta);
+      return json({ ...r, resposta: escrever ? r.resposta : null, audio_b64: som });
     }
     const key = await secret("gemini_key");
     if (!key) return json({ resposta: "A chave da IA não está cadastrada." });

@@ -1,8 +1,12 @@
 // Núcleo do robô do LISO. As dependências entram por parâmetro para poder testar sem internet (test/liso.test.js).
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 
 export const URL_LISO = 'https://epswrtcwszhbapaxdpzz.supabase.co/functions/v1/liso-robo';
 const MIN = 60000;
+const PREFIXO_ROBO = '3EB04C49534F';
+const novoIdRobo = () => PREFIXO_ROBO + crypto.randomBytes(10).toString('hex').toUpperCase();
+export const ehDoRobo = (id) => String(id || '').startsWith(PREFIXO_ROBO);
 
 export const numeroDoJid = (jid) => String(jid || '').split('@')[0].split(':')[0];
 
@@ -34,8 +38,9 @@ export function ehConversaComigo(jid, eu) {
 export function criarRobo({ baileys, logger, chave, pasta, buscar = fetch, agora = () => Date.now(), log = (...a) => console.log(new Date().toLocaleString('pt-BR'), ...a) }) {
   let sock = null, conectado = false, encerrado = false, viuQr = false, primeiroQrEm = 0, tentativas = 0, timerAbrir = null;
   let pareando = false, pedidoAtendido = null, situacaoAtual = '';
-  const enviadas = new Set(); // ids das mensagens que o próprio robô mandou (não responder a si mesmo)
-  let fila = Promise.resolve();
+  const enviadas = new Set(), vistas = new Set(); // ids das mensagens que o próprio robô mandou e das já respondidas
+  let fila = Promise.resolve(), ultimaPropria = null;
+  const segDe = (m) => { const ts = m && m.messageTimestamp; return Number(ts && ts.toNumber ? ts.toNumber() : ts) || 0; };
 
   async function liso(acao, extra = {}) {
     const r = await buscar(URL_LISO, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-chave': chave }, body: JSON.stringify({ acao, ...extra }), signal: AbortSignal.timeout(60000) });
@@ -135,48 +140,78 @@ export function criarRobo({ baileys, logger, chave, pasta, buscar = fetch, agora
     }
   }
 
-  function aoReceber({ messages, type } = {}) {
-    if (type && type !== 'notify') return fila;
-    for (const msg of messages || []) fila = fila.then(() => tratar(msg)).catch((e) => log('Erro ao responder:', e.message));
+  // guarda só a última mensagem da conversa "comigo mesmo" (chegue como notify ou append/já lida)
+  // e confere a cada 10 s (pedido do dono, 11/12/2026)
+  function guardarPropria(msg) {
+    const k = msg && msg.key;
+    if (!k || !k.id || !sock) return;
+    if (!k.fromMe || !ehConversaComigo(k.remoteJid, sock.user)) return;
+    if (!temConteudo(msg.message)) return;
+    const texto = textoDe(msg.message);
+    if (enviadas.has(k.id) || ehDoRobo(k.id) || texto.includes('🤖')) {
+      if (ultimaPropria && segDe(msg) >= segDe(ultimaPropria)) ultimaPropria = null;
+      return;
+    }
+    const seg = segDe(msg);
+    if (seg && agora() / 1000 - seg > 10 * 60) return; // mensagem antiga (chegou ao reconectar)
+    if (vistas.has(k.id)) return;
+    if (!ultimaPropria || seg >= segDe(ultimaPropria)) ultimaPropria = msg;
+  }
+  function aoReceber({ messages } = {}) {
+    for (const msg of messages || []) fila = fila.then(() => guardarPropria(msg)).catch((e) => log('Erro ao ver mensagem:', e.message));
     return fila;
+  }
+  async function conferirProprio() {
+    await fila;
+    const msg = ultimaPropria;
+    if (!msg || !sock) return;
+    ultimaPropria = null;
+    try { await tratar(msg); } catch (e) { if (!ultimaPropria) ultimaPropria = msg; throw e; }
   }
   async function tratar(msg) {
     const k = msg && msg.key;
-    if (!k || !k.id || !sock || enviadas.has(k.id)) return;
-    if (!k.fromMe || !ehConversaComigo(k.remoteJid, sock.user)) return; // só a conversa do Cassio com ele mesmo
+    if (!k || !k.id || !sock || enviadas.has(k.id) || ehDoRobo(k.id) || vistas.has(k.id)) return;
+    if (!k.fromMe || !ehConversaComigo(k.remoteJid, sock.user)) return; // só a conversa do número conectado com ele mesmo
     if (!temConteudo(msg.message)) return;
-    const seg = Number(msg.messageTimestamp && msg.messageTimestamp.toNumber ? msg.messageTimestamp.toNumber() : msg.messageTimestamp) || 0;
+    const seg = segDe(msg);
     if (seg && agora() / 1000 - seg > 10 * 60) return; // mensagem antiga (chegou ao reconectar)
     const texto = textoDe(msg.message);
     if (texto.includes('🤖')) return; // resposta do robô vinda de outro aparelho
+    vistas.add(k.id);
+    if (vistas.size > 500) vistas.delete(vistas.values().next().value);
     const c = abrirConteudo(msg.message);
     let r;
-    if (c.audioMessage) { // áudio (pedido da Dara, 07/12/2026: igual ao robô do MOTORA): a resposta volta falando
-      if (Number(c.audioMessage.seconds || 0) > 180) r = await liso('mensagem', { texto: '' });
-      else {
-        const buf = await baileys.downloadMediaMessage(msg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage });
-        r = await liso('mensagem', { audio: { mime: c.audioMessage.mimetype || 'audio/ogg', b64: Buffer.from(buf).toString('base64') } });
-      }
-    } else r = await liso('mensagem', { texto });
+    try {
+      if (c.audioMessage) { // áudio: a IA ouve e a resposta volta falando (voz Isabela)
+        if (Number(c.audioMessage.seconds || 0) > 180) r = await liso('mensagem', { texto: '' });
+        else {
+          const buf = await baileys.downloadMediaMessage(msg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage });
+          r = await liso('mensagem', { audio: { mime: c.audioMessage.mimetype || 'audio/ogg', b64: Buffer.from(buf).toString('base64') } });
+        }
+      } else r = await liso('mensagem', { texto });
+    } catch (e) { vistas.delete(k.id); throw e; }
     if (!sock || !r) return;
     const eu = numeroDoJid(sock.user.id) + '@s.whatsapp.net';
-    if (r.resposta) guardarId(await sock.sendMessage(eu, { text: r.resposta }));
-    if (r.audio_b64 && sock) guardarId(await sock.sendMessage(eu, { audio: Buffer.from(r.audio_b64, 'base64'), mimetype: 'audio/mpeg' }));
+    if (r.resposta) guardarId(await sock.sendMessage(eu, { text: r.resposta }, { messageId: novoIdRobo() }));
+    if (r.audio_b64 && sock) guardarId(await sock.sendMessage(eu, { audio: Buffer.from(r.audio_b64, 'base64'), mimetype: 'audio/mpeg', ptt: true }, { messageId: novoIdRobo() }));
+    ultimaPropria = null;
   }
   function guardarId(r) { if (r && r.key && r.key.id) { enviadas.add(r.key.id); if (enviadas.size > 500) enviadas.delete(enviadas.values().next().value); } }
 
-  let timerVer = null;
+  let timerVer = null, timerConferir = null;
   return {
-    aoReceber, tratar, verPedido,
+    aoReceber, tratar, conferirProprio, verPedido,
     _sock: (s) => { sock = s; },
     iniciar() {
-      log('Robô do LISO ligando...');
+      log('Robô do LISO ligando... Conferindo a própria conversa a cada 10 segundos.');
       agendarAbrir(0);
       timerVer = setInterval(() => { verPedido().catch(() => {}); }, 15000);
+      timerConferir = setInterval(() => { conferirProprio().catch((e) => log('Erro ao responder:', e.message)); }, 10000);
     },
     async encerrar() {
       encerrado = true;
       if (timerVer) clearInterval(timerVer);
+      if (timerConferir) clearInterval(timerConferir);
       if (timerAbrir) clearTimeout(timerAbrir);
       soltar();
     },

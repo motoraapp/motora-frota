@@ -15,6 +15,7 @@ const DIGITANDO = [3000, 7000]; // "digitando..." antes de cada mensagem, como u
 const FORMATO = 'motora-baileys-1';
 const MIN = 60000;
 const PRAZO_MOTORA = 20000; // espera máxima por uma resposta da função motora-robo
+const PRAZO_IA = 70000; // espera máxima quando a IA pensa e gera a voz da Isabela (atendimento / audio_dono)
 
 export const relogioReal = {
   agora: () => Date.now(),
@@ -135,7 +136,8 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
   async function motoraBruto(acao, extra = {}) {
     const parar = new AbortController();
     let timer = null;
-    const prazo = new Promise((_, falha) => { timer = relogio.setTimeout(() => { parar.abort(); falha(new Error(`o MOTORA não respondeu em ${PRAZO_MOTORA / 1000} s (${acao})`)); }, PRAZO_MOTORA); });
+    const limite = acao === 'atendimento' || acao === 'audio_dono' ? PRAZO_IA : PRAZO_MOTORA;
+    const prazo = new Promise((_, falha) => { timer = relogio.setTimeout(() => { parar.abort(); falha(new Error(`o MOTORA não respondeu em ${limite / 1000} s (${acao})`)); }, limite); });
     const r = await Promise.race([fetchFn(URL_ROBO, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-robo-token': chave },
@@ -721,7 +723,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     if (buf.length > MAX_ARQUIVO) { await responder(jid, 'Áudio muito grande. Mande um mais curto.'); return; }
     const r = await comRepeticao('audio_dono', { telefone, mime: c.audioMessage.mimetype || 'audio/ogg', b64: Buffer.from(buf).toString('base64') });
     if (r.resposta) await responder(jid, r.resposta);
-    if (r.audio_b64 && sock) await mandar(jid, { audio: Buffer.from(r.audio_b64, 'base64'), mimetype: 'audio/mpeg' });
+    if (r.audio_b64 && sock) { await mandar(jid, { audio: Buffer.from(r.audio_b64, 'base64'), mimetype: 'audio/mpeg', ptt: true }); agendarBackup(); }
     for (const e of r.envios || []) {
       const para = await destino(e);
       if (para) await responder(para, e.texto);
@@ -729,6 +731,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
   }
   async function entregarAtendimento(a, msg, jid) {
     if (a.resposta) await responder(jid, a.resposta);
+    if (a.audio_b64 && sock) { await mandar(jid, { audio: Buffer.from(a.audio_b64, 'base64'), mimetype: 'audio/mpeg', ptt: true }); agendarBackup(); }
     for (const e of a.envios || []) {
       const para = await destino(e);
       if (para) await responder(para, e.texto);
@@ -800,7 +803,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     await abrir().catch(falhaAoAbrir);
     repetir(30000, ciclo);
     repetir(20000, cicloVivo);
-    repetir(20000, conferirDono); // a última mensagem do dono, a cada 20 s: resposta em no máximo 30 s (pedido do dono, 06/12/2026)
+    repetir(10000, conferirDono); // a última mensagem do dono na própria conversa, a cada 10 s (pedido do dono, 11/12/2026)
   }
 
   async function encerrar() {

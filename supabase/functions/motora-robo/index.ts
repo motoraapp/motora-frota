@@ -155,10 +155,10 @@ Deno.serve(async (req) => {
       const envios: { telefone?: string; texto?: string }[] = r?.envios || [];
       const pode = await Promise.all(envios.map(async (e) => !!(await motoristaDoFone(e.telefone)) || (await ehDono(e.telefone))));
       const barrados = envios.filter((_, i) => !pode[i]).length;
-      const resposta = (r?.resposta ?? "Tive um erro e nada foi feito. Tente de novo.") + (barrados ? `
-
-⚠️ ${barrados === 1 ? "1 mensagem não foi enviada" : `${barrados} mensagens não foram enviadas`}: o robô só manda mensagem para motorista cadastrado e para você.` : "");
-      return json({ tratado: true, resposta, envios: envios.filter((_, i) => pode[i]) });
+      const avisoBarrados = barrados ? `\n\n⚠️ ${barrados === 1 ? "1 mensagem não foi enviada" : `${barrados} mensagens não foram enviadas`}: o robô só manda mensagem para motorista cadastrado e para você.` : "";
+      const baseResp = r && (r.resposta || r.audio_b64) ? (r.resposta || "") : "Tive um erro e nada foi feito. Tente de novo.";
+      const resposta = (baseResp + avisoBarrados) || null;
+      return json({ tratado: true, resposta, audio_b64: r?.audio_b64 || null, envios: envios.filter((_, i) => pode[i]) });
     }
     if (body.acao === "audio_dono") {
       if (!(await ehDono(body.telefone))) return json({ resposta: null });
