@@ -51,6 +51,14 @@ jobs:
         run: node .github/scripts/teste-ar-caes-sprites.mjs
       - name: Teste da página Cachorros articulados (pés no chão, sem tranco, piscar sem trocar a boca)
         run: node .github/scripts/teste-ar-cachorros.mjs
+      - name: Testes do Claudinho Dois (segurança, voz, memória, Service Worker)
+        run: node --test claudinho-dois/tests/claudinho.test.mjs
+      - name: Testes dos olhinhos do Claudinho Dois (animação por tempo real, transições, estados, laboratório)
+        run: node --test claudinho-dois/tests/visual.test.mjs
+      - name: Service Worker do Claudinho Dois atualizado (lista de arquivos e versão batem com o código)
+        run: |
+          node claudinho-dois/scripts/update-sw.mjs
+          git diff --exit-code claudinho-dois/sw.js || { echo "::error::Rode node claudinho-dois/scripts/update-sw.mjs e publique o sw.js gerado"; exit 1; }
 
   placa-ar:
     # Compila o programa da placa do ar-condicionado (ar/firmware/gree-esp32) para garantir que não quebrou.
