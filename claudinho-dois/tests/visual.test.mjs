@@ -463,6 +463,7 @@ test('surpreso fica de olhos fixos (sem piscar) no primeiro 1,5 s', () => {
 
 test('falando estabiliza em ~30 FPS (movimento da fala não é tratado como transição)', () => {
   const { r, step } = makeRenderer({ uiState: 'speaking', isSpeaking: true });
+  r.blink.reset(1e9); // piscada (sorteada) também sobe para 60 FPS por ~0,2 s; fora da medida
   step(0.2);
   assert.equal(r._requestedFps(), 60); // logo após trocar de expressão
   step(2);
