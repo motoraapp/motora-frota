@@ -34,9 +34,12 @@ const assets = ['./', ...files];
 
 // Versionamento automatizado baseado no hash real dos assets
 const hash = createHash('sha256');
+const TEXT_EXT = /\.(html|css|js|json|svg)$/i;
 for (const f of files) {
   hash.update(f);
-  hash.update(readFileSync(join(APP_DIR, f.slice(2))));
+  const buf = readFileSync(join(APP_DIR, f.slice(2)));
+  // Quebras de linha normalizadas: o mesmo código dá a mesma versão no Windows (CRLF) e no GitHub (LF).
+  hash.update(TEXT_EXT.test(f) ? buf.toString('utf8').replace(/\r\n/g, '\n') : buf);
 }
 const versionTag = 'v21-' + hash.digest('hex').slice(0, 8);
 

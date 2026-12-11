@@ -1,4 +1,5 @@
-// Deslocamento periódico sutil (pixel-shift) para reduzir retenção prolongada dos mesmos pixels luminosos.
+// Deslocamento periódico sutil (pixel-shift) para reduzir a permanência dos mesmos pixels luminosos.
+// Ajuda, mas NÃO elimina o risco de burn-in em telas AMOLED.
 
 const POSITIONS = [
   [0, 0],
@@ -12,21 +13,21 @@ const POSITIONS = [
   [2, -2],
 ];
 
-const ZERO_SHIFT = { x: 0, y: 0 };
+export const PIXEL_SHIFT_PERIOD = 300; // segundos em cada posição
+const MOVE_SECONDS = 5; // deslocamento lento, imperceptível
 
-export function getPixelShift(time, enabled = true) {
-  if (!enabled) return ZERO_SHIFT;
-
-  const period = 300;
-  const index = Math.floor(time / period) % POSITIONS.length;
+export function getPixelShift(time, enabled = true, out = { x: 0, y: 0 }) {
+  if (!enabled) {
+    out.x = 0;
+    out.y = 0;
+    return out;
+  }
+  const index = Math.floor(time / PIXEL_SHIFT_PERIOD) % POSITIONS.length;
   const previous = POSITIONS[(index + POSITIONS.length - 1) % POSITIONS.length];
   const next = POSITIONS[index];
-
-  const p = Math.min(1, (time % period) / 5);
+  const p = Math.min(1, (time % PIXEL_SHIFT_PERIOD) / MOVE_SECONDS);
   const eased = p * p * (3 - 2 * p);
-
-  return {
-    x: previous[0] + (next[0] - previous[0]) * eased,
-    y: previous[1] + (next[1] - previous[1]) * eased,
-  };
+  out.x = previous[0] + (next[0] - previous[0]) * eased;
+  out.y = previous[1] + (next[1] - previous[1]) * eased;
+  return out;
 }

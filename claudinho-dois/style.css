@@ -10,6 +10,16 @@
   --ok: #22c55e;
   --mono: 'Cascadia Code', 'Fira Code', Consolas, monospace;
   --sans: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  /* Placa simulada proporcional: nunca passa da largura da tela */
+  --chassis: min(430px, calc(100vw - 48px));
+  --bezel: calc(var(--chassis) * 0.9674);
+  --screen: calc(var(--chassis) * 0.893);
+  --face-bg: #000;
+  --settings-bg: #070a10;
+  --settings-card: #0f141d;
+  --settings-border: rgba(255, 255, 255, 0.08);
+  --settings-text: #e6edf7;
+  --settings-muted: #a5b1c6;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -199,8 +209,8 @@ body {
 
 .hardware-chassis {
   position: relative;
-  width: 430px;
-  height: 430px;
+  width: var(--chassis);
+  height: var(--chassis);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -217,8 +227,8 @@ body {
 
 .aluminum-bezel {
   position: relative;
-  width: 416px;
-  height: 416px;
+  width: var(--bezel);
+  height: var(--bezel);
   border-radius: 50%;
   background: linear-gradient(145deg, #2d3544, #141923 55%, #232a36);
   padding: 16px;
@@ -283,8 +293,8 @@ body {
 /* 1.75" Round AMOLED 466x466 Screen — Pure Black + Only 2 Cute Eyes */
 .amoled-screen {
   position: relative;
-  width: 384px;
-  height: 384px;
+  width: var(--screen);
+  height: var(--screen);
   border-radius: 50%;
   background: #000000;
   overflow: hidden;
@@ -301,8 +311,8 @@ body {
 
 .orb-wrap {
   position: relative;
-  width: 384px;
-  height: 384px;
+  width: 100%;
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -310,9 +320,10 @@ body {
 }
 
 #orbCanvas {
-  width: 384px;
-  height: 384px;
+  width: 100%;
+  height: 100%;
   display: block;
+  touch-action: manipulation;
 }
 
 .external-status {
@@ -704,32 +715,41 @@ body {
   background: rgba(245, 158, 11, 0.16);
 }
 
-/* PWA Pure-Black 2-Eyes Mode + Top-Right Gear Button (Ideal for Galaxy J7 Prime / Mobile) */
+/* ==========================================================================
+   Modo só olhinhos (PWA) + engrenagem
+   ========================================================================== */
+html, body { max-width: 100%; overflow-x: hidden; overscroll-behavior-x: none; }
+img, canvas, video, pre { max-width: 100%; }
+
 .exit-fs-btn {
   position: fixed;
-  top: max(18px, env(safe-area-inset-top));
-  right: max(18px, env(safe-area-inset-right));
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: calc(12px + env(safe-area-inset-right, 0px));
   z-index: 9999;
   width: 46px;
   height: 46px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(15, 23, 42, 0.55);
-  color: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(15, 23, 42, 0.4);
+  color: rgba(255, 255, 255, 0.72);
   font-size: 1.35rem;
   line-height: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  transition: all 0.18s ease;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.15s ease;
 }
-.exit-fs-btn:hover { color: #fff; background: rgba(15, 23, 42, 0.9); border-color: var(--accent); }
+.exit-fs-btn:hover { color: #fff; background: rgba(15, 23, 42, 0.85); border-color: rgba(56, 189, 248, 0.6); }
+.exit-fs-btn:active { transform: scale(0.94); }
+.exit-fs-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 body.eyes-fullscreen {
-  background: #000 !important;
+  background: var(--face-bg) !important;
   overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body.eyes-fullscreen .topbar,
@@ -749,39 +769,220 @@ body.eyes-fullscreen .board-stage {
   padding: 0;
   margin: 0;
   border: none;
-  background: #000 !important;
-  width: 100vw;
+  background: var(--face-bg) !important;
+  width: 100%;
   height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
 }
 
+@supports (height: 100dvh) {
+  body.eyes-fullscreen .workbench,
+  body.eyes-fullscreen .main-grid,
+  body.eyes-fullscreen .board-stage { height: 100dvh; }
+}
+
+/* Quadrado que cabe em retrato e paisagem, sem distorcer os olhos e sem invadir áreas seguras */
 body.eyes-fullscreen .hardware-chassis,
 body.eyes-fullscreen .aluminum-bezel,
 body.eyes-fullscreen .amoled-screen,
 body.eyes-fullscreen .orb-wrap {
   width: min(94vw, 94vh);
   height: min(94vw, 94vh);
-  background: #000 !important;
+  max-width: 100%;
+  max-height: 100%;
+  background: var(--face-bg) !important;
   box-shadow: none !important;
   border: none !important;
   padding: 0 !important;
   border-radius: 0 !important;
 }
 
-body.eyes-fullscreen #orbCanvas {
-  width: 100%;
-  height: 100%;
+@supports (height: 100dvh) {
+  body.eyes-fullscreen .hardware-chassis,
+  body.eyes-fullscreen .aluminum-bezel,
+  body.eyes-fullscreen .amoled-screen,
+  body.eyes-fullscreen .orb-wrap {
+    width: min(94vw, 94dvh);
+    height: min(94vw, 94dvh);
+  }
 }
 
-/* When user taps the gear in PWA mode, show all info/controls as a scrollable overlay with X to return */
+/* Aviso acessível (sem internet / erro / reconectando) */
+.face-status {
+  font-size: 0.82rem;
+  color: #fcd34d;
+  text-align: center;
+  padding: 4px 10px;
+}
+body.eyes-fullscreen .face-status {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  color: rgba(252, 211, 77, 0.85);
+  z-index: 50;
+  pointer-events: none;
+}
+body.pwa-settings-open .face-status { display: none !important; }
+
+/* ==========================================================================
+   Configurações (engrenagem aberta): escuro, limpo, uma coluna no celular
+   ========================================================================== */
 body.pwa-settings-open {
+  background: var(--settings-bg);
   overflow-y: auto !important;
 }
 
 body.pwa-settings-open .exit-fs-btn {
-  background: rgba(56, 189, 248, 0.25);
-  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.6);
   color: #fff;
 }
+
+body.pwa-settings-open .workbench,
+body.pwa-settings-open .main-grid,
+body.pwa-settings-open .dev-panel,
+body.pwa-settings-open .card { max-width: 100%; min-width: 0; }
+
+body.pwa-settings-open .workbench {
+  padding: calc(72px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px));
+}
+body.pwa-settings-open .main-grid { display: block; }
+body.pwa-settings-open .topbar { flex-wrap: wrap; gap: 8px; background: transparent; border: none; padding: 0 0 8px; }
+body.pwa-settings-open .topbar-actions { flex-wrap: wrap; gap: 8px; }
+
+/* Só o que é da placa simulada ou do computador de mesa some no celular */
+body.pwa-settings-open .subtitle,
+body.pwa-settings-open .desktop-only,
+body.pwa-settings-open #btnFullscreenEyes,
+body.pwa-settings-open .board-label-top,
+body.pwa-settings-open #hardwareChassis,
+body.pwa-settings-open .mode-option span { display: none !important; }
+
+body.pwa-settings-open .card,
+.settings-group {
+  background: var(--settings-card);
+  border: 1px solid var(--settings-border);
+  border-radius: 18px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+
+.settings-group .card-header h2 {
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: var(--settings-text);
+}
+
+.settings-group .mono-dim,
+.settings-group .browser-mic-note,
+.field-hint,
+.lab-stats,
+.diag-line { color: var(--settings-muted); }
+
+.field-stack { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.field-label { font-size: 0.78rem; color: var(--settings-muted); }
+.field-hint { font-size: 0.74rem; margin-top: 8px; line-height: 1.4; }
+.sub-title { font-size: 0.82rem; font-weight: 600; color: var(--settings-text); margin-top: 6px; }
+.diag-line { font-size: 0.72rem; margin: 4px 0 10px; word-break: break-word; }
+.log-header { margin-top: 12px; }
+
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: #d6deea;
+  cursor: pointer;
+}
+.check-row input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; flex: 0 0 auto; margin-top: 1px; accent-color: var(--accent); }
+
+.settings-group input[type="range"] { accent-color: var(--accent); }
+
+body.pwa-settings-open .ai-config { display: flex; flex-direction: column; gap: 8px; }
+body.pwa-settings-open .ai-config > *,
+body.pwa-settings-open .field-stack > input,
+body.pwa-settings-open select,
+body.pwa-settings-open input[type="text"],
+body.pwa-settings-open input[type="password"],
+body.pwa-settings-open input[type="url"] { width: 100%; max-width: 100%; min-width: 0; }
+
+body.pwa-settings-open button,
+body.pwa-settings-open select,
+body.pwa-settings-open input[type="text"],
+body.pwa-settings-open input[type="password"],
+body.pwa-settings-open input[type="url"] { min-height: 44px; }
+
+body.pwa-settings-open input,
+body.pwa-settings-open select { font-size: 16px; }
+
+body.pwa-settings-open #serialOutput {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: hidden;
+  max-height: 180px;
+  font-size: 11px;
+}
+
+body.pwa-settings-open .kaggle-row { display: flex; flex-direction: column; gap: 8px; }
+body.pwa-settings-open .telemetry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Laboratório de expressões */
+.lab-stage {
+  width: min(260px, 70vw);
+  aspect-ratio: 1 / 1;
+  margin: 8px auto 12px;
+  border-radius: 50%;
+  background: #000;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  opacity: 0.55;
+  transition: opacity 0.25s ease;
+}
+.lab-stage.lab-active { opacity: 1; }
+.lab-stage canvas { width: 100%; height: 100%; display: block; }
+.lab-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.lab-controls select { flex: 1 1 180px; min-width: 0; }
+.lab-controls .btn { flex: 1 1 auto; }
+.lab-controls .btn:disabled { opacity: 0.45; cursor: default; }
+.lab-stats { font-size: 0.72rem; margin-top: 10px; line-height: 1.4; }
+
+/* Redução de movimento (o canvas também reduz, pela preferência) */
+@media (prefers-reduced-motion: reduce) {
+  .workbench *,
+  .workbench *::before,
+  .workbench *::after,
+  .exit-fs-btn {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Campos escuros e legíveis nas configurações */
+.settings-group select,
+.settings-group input[type="text"],
+.settings-group input[type="password"],
+.settings-group input[type="url"] {
+  background: #0a0f17;
+  color: var(--settings-text);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  padding: 10px 12px;
+  color-scheme: dark;
+}
+.settings-group select:focus-visible,
+.settings-group input:focus-visible,
+.settings-group .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.settings-group option { background: #0a0f17; color: var(--settings-text); }
+.settings-group a { color: var(--accent); }
+.settings-group .password-box .pw-auth-label { display: flex; align-items: flex-start; gap: 10px; }
+.settings-group .password-box input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; flex: 0 0 auto; accent-color: var(--accent); }
+.settings-group .pw-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }

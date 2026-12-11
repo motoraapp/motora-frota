@@ -36,6 +36,7 @@ export class AntigravityClient {
 
     this.atalhosAprendidos = [];
     this.isWorking = false;
+    this.lastOutcome = null; // { ok, at } da última tarefa (ok:true só quando o PC confirmou)
     this.lastTask = '';
     this.lastTaskAt = 0;
     this.pollController = null;
@@ -221,10 +222,12 @@ export class AntigravityClient {
         resumo = await this.translateFn(resumo);
       }
 
+      this.lastOutcome = { ok: true, at: Date.now() };
       this.isWorking = false;
       onDone?.(resumo);
       return { ok: true, summary: resumo };
     } catch (err) {
+      this.lastOutcome = { ok: false, at: Date.now() };
       this.isWorking = false;
       const msg = err.status === 401 || err.message === 'token'
         ? 'O token do PC está errado. Confira na engrenagem.'
@@ -269,9 +272,12 @@ export class AntigravityClient {
         .trim();
       if (r.length > 600) r = r.slice(0, 600).replace(/\s+\S*$/, '') + '...';
       if (r && pareceIngles(r) && this.translateFn) r = await this.translateFn(r);
+      this.lastOutcome = { ok: true, at: Date.now() };
+      this.isWorking = false;
       onDone?.(r);
       return true;
     } catch (err) {
+      this.lastOutcome = { ok: false, at: Date.now() };
       this.log('AGY', `Não deu para retomar a tarefa (${err.message}).`, 'warn');
       return false;
     } finally {

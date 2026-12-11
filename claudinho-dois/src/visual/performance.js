@@ -15,8 +15,8 @@ const MODE_FPS_LIMITS = Object.freeze({
 });
 
 const MODE_DPR_LIMITS = Object.freeze({
-  economy: 1.5,
-  balanced: 1.75,
+  economy: 1.25,
+  balanced: 1.5,
   high: 2,
   auto: 2,
 });

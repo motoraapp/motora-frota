@@ -1,26 +1,118 @@
-// Renderizador AMOLED dos 2 olhinhos expressivos (identidade visual 100% preservada),
-// com FPS adaptativo para economia de CPU/bateria (Galaxy J7 Prime / iPhone) e fallback de roundRect.
+// Renderizador AMOLED dos 2 olhinhos do Claudinho — V2 (refinamento visual).
+//
+// Princípios:
+// - Um único loop (AnimationClock) guiado por tempo real (deltaTime), nunca por contagem de quadros.
+// - Coordenadas lógicas 384x384; resolução física adaptativa (devicePixelRatio limitado por perfil).
+// - Estado operacional, emoção e atividade externa são combinados por resolveVisualState().
+// - Formatos diferentes (olho normal, arco feliz, olho fechado, coração) trocam por morph + crossfade.
+// - Nada é alocado por quadro além do inevitável (resultado do resolvedor e cor em texto quando muda).
 
-function drawRoundedRectPath(ctx, x, y, w, h, r) {
-  if (typeof ctx.roundRect === 'function') {
-    ctx.roundRect(x, y, w, h, r);
-    return;
+import { AnimationClock, smooth, easeInOut } from '../visual/animation-clock.js';
+import { getVisualFPS, getMaxDPR, prefersReducedMotion } from '../visual/performance.js';
+import { BlinkController } from '../visual/blink.js';
+import { LOGICAL_SIZE, resizeCanvas, roundedRect } from '../visual/canvas.js';
+import { getExpression } from '../visual/expressions.js';
+import { resolveVisualState } from '../visual/state-resolver.js';
+import { AudioEnvelope } from '../visual/audio-envelope.js';
+import { getSleepAnimation, getSleepZzz } from '../visual/sleep-animation.js';
+import { getPixelShift } from '../visual/pixel-shift.js';
+
+const TAU = Math.PI * 2;
+const MID = LOGICAL_SIZE / 2;
+
+export const DEFAULT_VISUAL_PREFS = Object.freeze({
+  perfMode: 'auto', // auto | economy | balanced | high
+  eyeBrightness: 1, // 0.4 .. 1 (brilho gráfico dos olhos, não da tela)
+  glow: 1, // 0 .. 1.5 (intensidade do brilho em volta)
+  reducedMotion: 'auto', // auto | on | off
+  pixelShift: true,
+});
+
+// Os 18 estados do laboratório (nome interno, rótulo em português).
+export const LAB_EXPRESSIONS = Object.freeze([
+  ['normal', 'Normal'],
+  ['listening', 'Ouvindo'],
+  ['thinking', 'Pensando'],
+  ['speaking', 'Falando'],
+  ['happy', 'Feliz'],
+  ['love', 'Carinhoso'],
+  ['surprised', 'Surpreso'],
+  ['sleepy', 'Sonolento'],
+  ['confused', 'Confuso'],
+  ['angry', 'Bravo'],
+  ['sleeping', 'Dormindo'],
+  ['working', 'Trabalhando'],
+  ['waking', 'Acordando'],
+  ['interrupted', 'Interrompido'],
+  ['reconnecting', 'Reconectando'],
+  ['offline', 'Sem internet'],
+  ['error', 'Erro'],
+  ['completed', 'Tarefa concluída'],
+]);
+
+const LAB_NAMES = new Set(LAB_EXPRESSIONS.map(([n]) => n));
+const LAB_EMOTIONS = new Set(['happy', 'love', 'surprised', 'sleepy', 'confused', 'angry']);
+
+const GEOMETRY_KEYS = ['leftW', 'rightW', 'leftH', 'rightH'];
+const SHAPE_KEYS = ['tiltLeft', 'tiltRight', 'sleepy', 'angry'];
+const CODE_LINE_COLORS = ['#38bdf8', '#7dd3fc', '#0ea5e9', '#bae6fd'];
+const GLOW_BY_MODE = { economy: 0.5, balanced: 0.8, high: 1 };
+
+const zzzFonts = new Map();
+function zzzFont(size) {
+  const key = Math.round(size);
+  let f = zzzFonts.get(key);
+  if (!f) {
+    f = `700 ${key}px "Segoe UI", system-ui, sans-serif`;
+    zzzFonts.set(key, f);
   }
-  const rad = Math.min(r, w / 2, h / 2);
-  ctx.moveTo(x + rad, y);
-  ctx.lineTo(x + w - rad, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-  ctx.lineTo(x + w, y + h - rad);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-  ctx.lineTo(x + rad, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-  ctx.lineTo(x, y + rad);
-  ctx.quadraticCurveTo(x, y, x + rad, y);
-  ctx.closePath();
+  return f;
 }
 
-function lerp(a, b, t) {
-  return a + (b - a) * t;
+function clamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function hexToRgb(hex, out) {
+  const h = String(hex || '#38bdf8').replace('#', '');
+  const n = parseInt(h.length === 3 ? h.replace(/(.)/g, '$1$1') : h, 16);
+  out.r = (n >> 16) & 255;
+  out.g = (n >> 8) & 255;
+  out.b = n & 255;
+  return out;
+}
+
+export function detectLowEndDevice(nav = typeof navigator !== 'undefined' ? navigator : {}) {
+  const mem = Number(nav.deviceMemory);
+  const cores = Number(nav.hardwareConcurrency);
+  const ua = String(nav.userAgent || '');
+  if (Number.isFinite(mem) && mem > 0 && mem <= 2) return true;
+  if (Number.isFinite(cores) && cores > 0 && cores <= 4) return true;
+  // Galaxy J7 Prime (SM-G610*) e linha J antiga: GPU fraca mesmo com 8 núcleos.
+  return /SM-G610|SM-J7\d\d|SM-J5\d\d/i.test(ua);
+}
+
+// Converte estado + preferência em perfil efetivo (o "automático" vira equilibrado em aparelho fraco).
+export function resolvePerfMode(mode, { lowEnd = false, downgraded = false } = {}) {
+  if (mode === 'economy' || mode === 'balanced' || mode === 'high') return mode;
+  return lowEnd || downgraded ? 'balanced' : 'high';
+}
+
+function perfStateFor(expression) {
+  switch (expression) {
+    case 'sleeping':
+      return 'sleeping';
+    case 'normal':
+      return 'idle';
+    case 'speaking':
+    case 'listening':
+    case 'working':
+    case 'thinking':
+    case 'waking':
+      return expression;
+    default:
+      return 'emotion';
+  }
 }
 
 export class EyesRenderer {
@@ -28,59 +120,258 @@ export class EyesRenderer {
     canvas,
     amoledScreen,
     vuFill,
+    statusEl = null,
     getState,
     getAnalyser,
+    getOutputAnalyser = null,
+    prefs = null,
     log = () => {},
   }) {
+    this.homeCanvas = canvas;
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    this.ctx = canvas ? canvas.getContext('2d') : null;
     this.amoledScreen = amoledScreen;
     this.vuFill = vuFill;
-    this.getState = getState;
-    this.getAnalyser = getAnalyser;
+    this.statusEl = statusEl;
+    this.getState = getState || (() => ({}));
+    this.getAnalyser = getAnalyser || (() => null);
+    this.getOutputAnalyser = getOutputAnalyser || (() => null);
     this.log = log;
+    this.prefs = { ...DEFAULT_VISUAL_PREFS, ...(prefs || {}) };
 
-    this.phase = 0;
-    this.moodOverride = null;
-    this.moodTimeout = null;
-    this.micLevel = 0;
-    this.analyserBuf = null;
-
-    this.eyeState = {
-      lookX: 0,
-      lookY: 0,
-      targetLookX: 0,
-      targetLookY: 0,
-      leftH: 92,
-      rightH: 92,
-      leftW: 68,
-      rightW: 68,
-      blink: 0,
-      happyCurve: 0,
-      sleepyLid: 0,
+    const base = getExpression('normal');
+    this.cur = {
+      leftW: base.leftW,
+      rightW: base.rightW,
+      leftH: base.leftH,
+      rightH: base.rightH,
       tiltLeft: 0,
       tiltRight: 0,
-      bounceY: 0,
+      sleepy: 0,
+      happy: 0,
+      heart: 0,
+      closed: 0,
+      angry: 0,
+      r: 56,
+      g: 189,
+      b: 248,
+      lookX: 0,
+      lookY: 0,
+      bounce: 0,
+      breath: 1,
+      heartPulse: 1,
+      workMix: 0,
+      laptop: 0,
+      lidClose: 0,
+      cloud: 0,
+      sleepFx: 0,
+      reconnectFx: 0,
+      offlineFx: 0,
+      dim: 1,
     };
+    this.tgt = { ...this.cur };
+    this.rgb = { r: 0, g: 0, b: 0 };
+    this.colorKey = -1;
+    this.colorStr = '#38bdf8';
 
-    this.nextBlinkAt = performance.now() + 2200;
-    this.blinkPhase = 0;
-    this.doubleBlinkQueued = false;
-    this.nextGlanceAt = performance.now() + 3000;
+    this.inputs = {};
+    this.labInputsObj = {};
+    this.sleepAnim = {};
+    this.zzz = {};
+    this.shift = { x: 0, y: 0 };
+
+    this.blink = new BlinkController();
+    this.blinkVal = 0;
+    this.micEnv = new AudioEnvelope();
+    this.outEnv = new AudioEnvelope();
+    this.noiseFloor = 0.05;
+    this.micLevel = 0;
+    this.micSpeech = 0;
+    this.speechEnv = 0;
+    this.outSilentFor = 0;
+    this.audioSynced = false;
+
+    this.time = 0;
+    this.mood = null;
+    this.moodUntil = 0;
+    this.petCount = 0;
+    this.lastPetAt = -10;
+    this.exprName = 'normal';
+    this.exprSince = 0;
+    this.wasAsleep = false;
+    this.wakeUntil = -1;
+    this.prevWorking = false;
+    this.completedUntil = -1;
+    this.glanceAt = 2;
+    this.glanceX = 0;
+    this.glanceY = 0;
     this.pointerHovering = false;
+    this.pointerX = 0;
+    this.pointerY = 0;
+    this.transitioning = true;
+    this.lastExpression = 'normal';
+    this.lab = null;
 
-    this.rafId = null;
-    this.lastRenderAt = 0;
-    this.running = false;
+    this.lowEnd = detectLowEndDevice();
+    this.downgraded = false;
+    this.slowFor = 0;
+    this.visible = true;
+    this.needsResize = true;
+    this.scale = 1;
+    this.gradientCtx = null;
+    this.laptopGlow = null;
+    this.lastVuPct = -1;
+    this.lastVuAt = 0;
+    this.lastStatusText = null;
+    this.lastRectCheck = 0;
 
-    this._bindPointer();
-    this._onVisibility = () => {
-      if (!document.hidden && this.running && !this.rafId) {
-        this.lastRenderAt = 0;
-        this.rafId = requestAnimationFrame(this._loop);
-      }
+    this.stats = {
+      measuredFps: 0,
+      requestedFps: 0,
+      expression: 'normal',
+      dpr: 1,
+      canvasPx: 0,
+      frames: 0,
+      audioSynced: false,
+      perfMode: 'high',
     };
-    document.addEventListener('visibilitychange', this._onVisibility);
+
+    this._rmQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
+    this._systemReduced = prefersReducedMotion();
+    this._onRmChange = () => {
+      this._systemReduced = Boolean(this._rmQuery && this._rmQuery.matches);
+    };
+    if (this._rmQuery && typeof this._rmQuery.addEventListener === 'function') {
+      this._rmQuery.addEventListener('change', this._onRmChange);
+    }
+
+    this.clock = new AnimationClock((f) => this._frame(f), () => this._requestedFps());
+    this._setupResize();
+    this._bindPointer();
+  }
+
+  // ---------- API pública ----------
+
+  start() {
+    this.clock.start();
+  }
+
+  stop() {
+    this.clock.stop();
+  }
+
+  destroy() {
+    this.clock.destroy();
+    if (this._ro) this._ro.disconnect();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('resize', this._onWindowResize);
+      window.removeEventListener('orientationchange', this._onWindowResize);
+    }
+    if (this._rmQuery && typeof this._rmQuery.removeEventListener === 'function') {
+      this._rmQuery.removeEventListener('change', this._onRmChange);
+    }
+    if (this.amoledScreen && this._onMouseMove) {
+      this.amoledScreen.removeEventListener('mousemove', this._onMouseMove);
+      this.amoledScreen.removeEventListener('mouseleave', this._onMouseLeave);
+    }
+  }
+
+  setMood(mood, durationMs = 7000) {
+    if (!mood || mood === 'normal') {
+      this.mood = null;
+      return;
+    }
+    this.mood = mood;
+    this.moodUntil = durationMs > 0 ? this.time + durationMs / 1000 : Infinity;
+    this.log('FACE', `Expressão dos olhinhos: ${String(mood).toUpperCase()}`, 'sys');
+  }
+
+  // Carinho na tela: 1º toque = feliz; toques seguidos (em até 4 s) = corações.
+  pet() {
+    this.petCount = this.time - this.lastPetAt < 4 ? this.petCount + 1 : 1;
+    this.lastPetAt = this.time;
+    const mood = this.petCount >= 2 ? 'love' : 'happy';
+    this.setMood(mood, mood === 'love' ? 3800 : 3200);
+    return mood;
+  }
+
+  setPrefs(partial = {}) {
+    this.prefs = { ...this.prefs, ...partial };
+    this.needsResize = true;
+  }
+
+  getPrefs() {
+    return { ...this.prefs };
+  }
+
+  getStats() {
+    return this.stats;
+  }
+
+  // Troca o canvas de destino (usado pelo laboratório) sem criar outro loop.
+  setCanvas(canvas) {
+    const next = canvas || this.homeCanvas;
+    if (next === this.canvas) return;
+    if (this._ro && this.canvas) this._ro.unobserve(this.canvas);
+    this.canvas = next;
+    this.ctx = next ? next.getContext('2d') : null;
+    this.gradientCtx = null;
+    if (this._ro && next) this._ro.observe(next);
+    this.needsResize = true;
+  }
+
+  // Laboratório: mostra um estado escolhido sem tocar em IA, PC, áudio ou dispositivos.
+  setLab(name, { canvas = null } = {}) {
+    if (!LAB_NAMES.has(name)) return false;
+    if (canvas) this.setCanvas(canvas);
+    this.lab = { name, since: this.time, sequence: null, index: 0, step: 0, stepSince: this.time, fired: false };
+    this.completedUntil = -1;
+    this.wakeUntil = -1;
+    this.mood = null;
+    return true;
+  }
+
+  playLabSequence(names = LAB_EXPRESSIONS.map(([n]) => n), stepSeconds = 3.2, { canvas = null } = {}) {
+    const list = names.filter((n) => LAB_NAMES.has(n));
+    if (!list.length) return false;
+    this.setLab(list[0], { canvas });
+    this.lab.sequence = list;
+    this.lab.step = Math.max(1.5, stepSeconds);
+    return true;
+  }
+
+  getLabState() {
+    if (!this.lab) return null;
+    return { name: this.lab.name, autoplay: Boolean(this.lab.sequence) };
+  }
+
+  clearLab() {
+    this.lab = null;
+    this.completedUntil = -1;
+    this.wakeUntil = -1;
+    this.mood = null;
+    this.prevWorking = false;
+    this.setCanvas(this.homeCanvas);
+  }
+
+  // ---------- Infra: tamanho, ponteiro, FPS ----------
+
+  _setupResize() {
+    this._onWindowResize = () => {
+      this.needsResize = true;
+    };
+    if (typeof ResizeObserver === 'function') {
+      this._ro = new ResizeObserver(() => {
+        this.needsResize = true;
+      });
+      if (this.canvas) this._ro.observe(this.canvas);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', this._onWindowResize, { passive: true });
+      window.addEventListener('orientationchange', this._onWindowResize, { passive: true });
+    }
   }
 
   _bindPointer() {
@@ -88,430 +379,671 @@ export class EyesRenderer {
     this._onMouseMove = (e) => {
       const rect = this.amoledScreen.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
       this.pointerHovering = true;
-      this.eyeState.targetLookX = Math.max(-1, Math.min(1, nx)) * 22;
-      this.eyeState.targetLookY = Math.max(-1, Math.min(1, ny)) * 16;
+      this.pointerX = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width) * 2 - 1)) * 20;
+      this.pointerY = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height) * 2 - 1)) * 12;
     };
     this._onMouseLeave = () => {
       this.pointerHovering = false;
-      this.eyeState.targetLookX = 0;
-      this.eyeState.targetLookY = 0;
     };
     this.amoledScreen.addEventListener('mousemove', this._onMouseMove);
     this.amoledScreen.addEventListener('mouseleave', this._onMouseLeave);
   }
 
-  setMood(mood, durationMs = 7000) {
-    if (this.moodTimeout) clearTimeout(this.moodTimeout);
-    if (!mood || mood === 'normal') {
-      this.moodOverride = null;
-      return;
-    }
-    this.moodOverride = mood;
-    this.log('FACE', `Expressão dos olhinhos: ${mood.toUpperCase()}`, 'sys');
-    if (durationMs > 0) {
-      this.moodTimeout = setTimeout(() => {
-        this.moodOverride = null;
-      }, durationMs);
-    }
+  _reducedMotion() {
+    if (this.prefs.reducedMotion === 'on') return true;
+    if (this.prefs.reducedMotion === 'off') return false;
+    return this._systemReduced;
   }
 
-  start() {
-    if (this.running) return;
-    this.running = true;
-    this.rafId = requestAnimationFrame(this._loop);
+  _perfMode() {
+    return resolvePerfMode(this.prefs.perfMode, { lowEnd: this.lowEnd, downgraded: this.downgraded });
   }
 
-  stop() {
-    this.running = false;
-    if (this.rafId) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
-    }
-    if (this.moodTimeout) {
-      clearTimeout(this.moodTimeout);
-      this.moodTimeout = null;
-    }
+  _requestedFps() {
+    if (!this.visible) return 10;
+    return getVisualFPS({
+      state: perfStateFor(this.lastExpression),
+      mode: this._perfMode(),
+      transitioning: this.transitioning,
+      reducedMotion: this._reducedMotion(),
+    });
   }
 
-  destroy() {
-    this.stop();
-    document.removeEventListener('visibilitychange', this._onVisibility);
-    if (this.amoledScreen && this._onMouseMove) {
-      this.amoledScreen.removeEventListener('mousemove', this._onMouseMove);
-      this.amoledScreen.removeEventListener('mouseleave', this._onMouseLeave);
-    }
+  _resize() {
+    this.needsResize = false;
+    if (!this.canvas) return;
+    const ctx = resizeCanvas(this.canvas, getMaxDPR(this._perfMode(), this._reducedMotion()));
+    this.visible = Boolean(ctx);
+    if (!ctx) return;
+    this.ctx = ctx;
+    this.scale = this.canvas.width / LOGICAL_SIZE;
+    this.stats.dpr = Math.round((this.canvas.width / Math.max(1, this.canvas.getBoundingClientRect().width)) * 100) / 100;
+    this.stats.canvasPx = this.canvas.width;
   }
 
-  _targetFrameIntervalMs(s) {
-    // Redução inteligente de FPS para poupar CPU/bateria em celulares antigos (ex.: Galaxy J7 Prime)
-    const isAsleep =
-      s.screenSleeping ||
-      (s.listenMode === 'wake' && !s.inConversation && !s.isSpeaking && !this.moodOverride);
-    if (isAsleep) return 80; // ~12.5 FPS dormindo
-    if (
-      s.isSpeaking ||
-      s.isWorkingOnTask ||
-      s.uiState === 'thinking' ||
-      s.uiState === 'recording' ||
-      s.uiState === 'transcribing' ||
-      this.moodOverride ||
-      this.pointerHovering ||
-      this.blinkPhase > 0
-    ) {
-      return 16; // ~60 FPS em animações ativas
+  // ---------- Quadro ----------
+
+  _frame({ time, dt, measuredFps }) {
+    this.time = time;
+    this.stats.frames++;
+    this.stats.measuredFps = measuredFps;
+    this.stats.requestedFps = this._requestedFps();
+    this.stats.perfMode = this._perfMode();
+
+    // Sem ResizeObserver: confere a visibilidade 2x por segundo.
+    if (!this._ro && time - this.lastRectCheck > 0.5) {
+      this.lastRectCheck = time;
+      this.needsResize = true;
     }
-    return 45; // ~22 FPS em repouso/escuta calma
+    if (this.needsResize) this._resize();
+    if (!this.ctx || !this.visible) return;
+
+    const s = this.getState() || {};
+    const inputs = this.lab ? this._labInputs(time) : this._appInputs(s, time);
+    const vis = resolveVisualState(inputs);
+
+    this._trackTransitions(vis, time);
+    this._updateAudio(s, inputs, dt, time);
+    // Surpreso fica de olhos fixos no primeiro 1,5 s (espanto não pisca).
+    const staring = vis.expression === 'surprised' && time - this.exprSince < 1.5;
+    this.blinkVal = this.blink.update(time, vis.allowBlink && !staring);
+    this._computeTarget(vis, inputs, time);
+    this._interpolate(dt, vis);
+    this._draw(vis, time);
+    this._updateDom(s, vis, time);
+    this._watchPerformance(dt, measuredFps);
   }
 
-  _loop = (now) => {
-    this.rafId = null;
-    if (!this.running) return;
-    if (document.hidden) return; // 0 FPS em segundo plano
+  _appInputs(s, time) {
+    const i = this.inputs;
+    const speaking = Boolean(s.isSpeaking);
+    const ui = s.uiState;
 
-    const s = this.getState();
-    const minInterval = this._targetFrameIntervalMs(s);
-    if (this.lastRenderAt && now - this.lastRenderAt < minInterval) {
-      this.rafId = requestAnimationFrame(this._loop);
-      return;
-    }
-    const dtFactor = this.lastRenderAt ? Math.min(3.5, Math.max(0.5, (now - this.lastRenderAt) / 16.67)) : 1;
-    this.lastRenderAt = now;
+    if (this.mood && time >= this.moodUntil) this.mood = null;
 
-    this._renderFrame(now, dtFactor, s);
-    this.rafId = requestAnimationFrame(this._loop);
-  };
-
-  _renderFrame(now, dtFactor, s) {
-    const ctx = this.ctx;
-    const uiState = s.uiState;
-    const isSpeaking = s.isSpeaking;
-    const alwaysListening = s.alwaysListening;
-    const analyser = this.getAnalyser ? this.getAnalyser() : null;
-
-    this.phase += (uiState === 'thinking' || uiState === 'transcribing' ? 0.08 : isSpeaking ? 0.09 : 0.035) * dtFactor;
-
-    // Amostragem do nível de microfone sem alocar array a cada frame
-    if (analyser && alwaysListening && !isSpeaking) {
-      if (!this.analyserBuf || this.analyserBuf.length !== analyser.frequencyBinCount) {
-        this.analyserBuf = new Uint8Array(analyser.frequencyBinCount);
+    const working = Boolean(s.isWorkingOnTask);
+    if (this.prevWorking && !working) {
+      const out = s.lastTaskOutcome;
+      // Só comemora quando o PC confirmou sucesso há pouco.
+      if (out && out.ok === true && Date.now() - (out.at || 0) < 8000) {
+        this.completedUntil = time + 2.6;
       }
-      analyser.getByteFrequencyData(this.analyserBuf);
-      let sum = 0;
-      for (let i = 0; i < this.analyserBuf.length; i++) sum += this.analyserBuf[i];
-      const avg = sum / this.analyserBuf.length / 255;
-      this.micLevel = this.micLevel * 0.7 + avg * 0.3;
-      if (this.vuFill) this.vuFill.style.width = `${Math.min(100, Math.round(this.micLevel * 220))}%`;
-    } else if (isSpeaking) {
-      this.micLevel = 0.22 + Math.abs(Math.sin(this.phase * 2.4)) * 0.28;
-      if (this.vuFill) this.vuFill.style.width = `${Math.round(this.micLevel * 140)}%`;
-    } else {
-      this.micLevel *= 0.85;
-      if (this.vuFill) this.vuFill.style.width = `${Math.round(this.micLevel * 100)}%`;
     }
+    this.prevWorking = working;
+    const completing = time < this.completedUntil;
 
-    const expr = this.moodOverride || (uiState === 'recording' ? 'listening' : uiState === 'transcribing' ? 'thinking' : uiState);
+    i.sleeping = Boolean(s.screenSleeping);
+    // Escuta passiva da palavra de ativação: olhos fechados; carinho/emoção abre os olhos.
+    i.passiveWake = s.listenMode === 'wake' && !s.inConversation && !speaking && !this.mood;
+    i.speaking = speaking;
+    i.listening = ui === 'listening' || ui === 'recording';
+    i.thinking = ui === 'thinking' || ui === 'transcribing';
+    i.working = working;
+    i.interrupted = ui === 'interrupted';
+    i.reconnecting = ui === 'reconnecting';
+    i.error = ui === 'error';
+    i.offline = s.online === false;
+    i.waking = time < this.wakeUntil;
+    i.emotion = this.mood || (completing ? 'completed' : null);
+    i.completing = completing;
+    i.simulatedMic = false;
+    return i;
+  }
 
-    if (expr !== 'happy' && expr !== 'love') {
-      if (this.blinkPhase === 0 && now >= this.nextBlinkAt) {
-        this.blinkPhase = 1;
-        this.doubleBlinkQueued = Math.random() < 0.22;
-      }
-      if (this.blinkPhase > 0) {
-        this.blinkPhase += 0.22 * dtFactor;
-        if (this.blinkPhase < 2) {
-          this.eyeState.blink = Math.min(1, this.blinkPhase - 1);
-        } else if (this.blinkPhase < 3) {
-          this.eyeState.blink = Math.max(0, 3 - this.blinkPhase);
-        } else {
-          this.eyeState.blink = 0;
-          this.blinkPhase = 0;
-          if (this.doubleBlinkQueued) {
-            this.doubleBlinkQueued = false;
-            this.nextBlinkAt = now + 150;
-          } else {
-            this.nextBlinkAt = now + 2400 + Math.random() * 3200;
-          }
+  _labInputs(time) {
+    const lab = this.lab;
+    if (lab.sequence && time - lab.stepSince >= lab.step) {
+      lab.index = (lab.index + 1) % lab.sequence.length;
+      lab.name = lab.sequence[lab.index];
+      lab.since = time;
+      lab.stepSince = time;
+      lab.fired = false;
+      this.completedUntil = -1;
+      this.wakeUntil = -1;
+    }
+    const i = this.labInputsObj;
+    const e = time - lab.since;
+    i.sleeping = false;
+    i.passiveWake = false;
+    i.speaking = false;
+    i.listening = false;
+    i.thinking = false;
+    i.working = false;
+    i.interrupted = false;
+    i.reconnecting = false;
+    i.error = false;
+    i.offline = false;
+    i.emotion = null;
+    i.completing = false;
+    i.simulatedMic = false;
+
+    switch (lab.name) {
+      case 'listening':
+        i.listening = true;
+        i.simulatedMic = true;
+        break;
+      case 'thinking':
+        i.thinking = true;
+        break;
+      case 'speaking':
+        i.speaking = true;
+        break;
+      case 'sleeping':
+        i.sleeping = true;
+        break;
+      case 'working':
+        i.working = true;
+        break;
+      case 'waking':
+        // Mostra a sequência real: dormindo -> acordando -> ouvindo.
+        if (e < 1.6) i.sleeping = true;
+        else i.listening = true;
+        break;
+      case 'interrupted':
+        if (e < 1.4) i.speaking = true;
+        else i.interrupted = true;
+        break;
+      case 'reconnecting':
+        i.reconnecting = true;
+        break;
+      case 'offline':
+        i.offline = true;
+        break;
+      case 'error':
+        i.error = true;
+        break;
+      case 'completed':
+        if (e < 1.8) {
+          i.working = true;
+        } else if (!lab.fired) {
+          lab.fired = true;
+          this.completedUntil = time + 2.6;
         }
-      }
+        break;
+      default:
+        if (LAB_EMOTIONS.has(lab.name)) i.emotion = lab.name;
+    }
+
+    const completing = time < this.completedUntil;
+    if (completing) {
+      i.emotion = 'completed';
+      i.completing = true;
+    }
+    i.waking = time < this.wakeUntil;
+    return i;
+  }
+
+  _trackTransitions(vis, time) {
+    if (this.wasAsleep && !vis.asleep && time >= this.wakeUntil) {
+      // Acordando: abre devagar e dá uma piscadinha.
+      this.wakeUntil = time + 0.85;
+      this.blink.startedAt = null;
+      this.blink.nextBlink = time + 0.5;
+    }
+    this.wasAsleep = vis.asleep;
+
+    if (vis.expression !== this.exprName) {
+      this.exprName = vis.expression;
+      this.exprSince = time;
+    }
+    this.lastExpression = vis.expression;
+    this.stats.expression = vis.expression;
+  }
+
+  _updateAudio(s, inputs, dt, time) {
+    // Microfone (ouvindo): nível acima do ruído de fundo, nunca simulado sem microfone.
+    const mic = !this.lab && s.alwaysListening && !inputs.speaking ? this.getAnalyser() : null;
+    if (mic) {
+      this.micEnv.setAnalyser(mic);
+      const lvl = this.micEnv.update(dt);
+      this.micLevel = lvl;
+      // Piso de ruído: desce rápido, sobe devagar (ruído constante deixa de contar como fala).
+      this.noiseFloor = lvl < this.noiseFloor
+        ? smooth(this.noiseFloor, lvl, 4, dt)
+        : smooth(this.noiseFloor, lvl, 0.18, dt);
+      const speech = clamp01((lvl - this.noiseFloor - 0.04) / 0.45);
+      this.micSpeech = smooth(this.micSpeech, speech, speech > this.micSpeech ? 18 : 7, dt);
+    } else if (inputs.simulatedMic) {
+      const fake = 0.35 + 0.3 * Math.sin(time * TAU * 0.9) * Math.sin(time * TAU * 2.3);
+      this.micSpeech = smooth(this.micSpeech, clamp01(fake), 10, dt);
+      this.micLevel = 0;
     } else {
-      this.eyeState.blink = lerp(this.eyeState.blink, 0, Math.min(1, 0.25 * dtFactor));
+      this.micEnv.reset();
+      this.micLevel = smooth(this.micLevel, 0, 8, dt);
+      this.micSpeech = smooth(this.micSpeech, 0, 10, dt);
     }
 
-    const isAsleep =
-      s.screenSleeping ||
-      (s.listenMode === 'wake' && !s.inConversation && !isSpeaking && !this.moodOverride);
-    const isWorkingAtPc = !isAsleep && s.isWorkingOnTask && !isSpeaking && !this.moodOverride;
-    const isThinkingOnly = !isAsleep && !isWorkingAtPc && expr === 'thinking';
-
-    if (!this.pointerHovering) {
-      if (isWorkingAtPc) {
-        this.eyeState.targetLookX = Math.sin(this.phase * 1.15) * 14;
-        this.eyeState.targetLookY = 5;
-      } else if (isThinkingOnly) {
-        this.eyeState.targetLookX = Math.sin(this.phase * 0.9) * 14;
-        this.eyeState.targetLookY = -10;
-      } else if (now >= this.nextGlanceAt) {
-        if (Math.random() < 0.45) {
-          this.eyeState.targetLookX = 0;
-          this.eyeState.targetLookY = 0;
-        } else {
-          this.eyeState.targetLookX = (Math.random() - 0.5) * 20;
-          this.eyeState.targetLookY = (Math.random() - 0.5) * 10;
-        }
-        this.nextGlanceAt = now + 2000 + Math.random() * 2800;
+    // Saída (falando): envelope real do áudio reproduzido; senão, animação discreta.
+    if (!inputs.speaking) {
+      this.outEnv.reset();
+      this.speechEnv = 0; // para na hora quando a fala acaba ou é interrompida
+      this.outSilentFor = 0;
+      this.audioSynced = false;
+    } else {
+      const out = this.lab ? null : this.getOutputAnalyser();
+      let env = 0;
+      let synced = false;
+      if (out) {
+        this.outEnv.setAnalyser(out);
+        env = this.outEnv.update(dt);
+        this.outSilentFor = env < 0.02 ? this.outSilentFor + dt : 0;
+        synced = this.outSilentFor < 1.2;
       }
+      if (!synced) {
+        // Fallback discreto (voz do sistema, iPhone ou áudio sem análise).
+        env = 0.22 + 0.12 * Math.sin(time * TAU * 1.7) + 0.06 * Math.sin(time * TAU * 3.1 + 1.3);
+      }
+      this.speechEnv = env;
+      this.audioSynced = synced;
+    }
+    this.stats.audioSynced = this.audioSynced;
+  }
+
+  _computeTarget(vis, inputs, time) {
+    const t = this.tgt;
+    const ex = getExpression(vis.expression);
+    t.leftW = ex.leftW;
+    t.rightW = ex.rightW;
+    t.leftH = ex.leftH;
+    t.rightH = ex.rightH;
+    t.tiltLeft = ex.tiltLeft;
+    t.tiltRight = ex.tiltRight;
+    t.sleepy = ex.sleepy;
+    t.happy = ex.happy;
+    t.heart = ex.heart;
+    t.closed = ex.closed;
+    t.angry = ex.angry;
+    hexToRgb(ex.color, this.rgb);
+    t.r = this.rgb.r;
+    t.g = this.rgb.g;
+    t.b = this.rgb.b;
+
+    const m = this._reducedMotion() ? 0.2 : 1;
+    const since = time - this.exprSince;
+    const breathWave = Math.sin((time * TAU) / 4.5);
+
+    t.breath = 1 + breathWave * 0.018 * m;
+    t.bounce = breathWave * 1.6 * m;
+    t.heartPulse = 1;
+    t.dim = vis.asleep ? 0.72 : 1;
+    t.sleepFx = vis.showSleepEffects ? 1 : 0;
+    t.cloud = vis.showThoughtCloud ? 1 : 0;
+    t.reconnectFx = vis.expression === 'reconnecting' ? 1 : 0;
+    t.offlineFx = vis.expression === 'offline' ? 1 : 0;
+
+    const completing = inputs.completing;
+    if (vis.showLaptop) {
+      t.laptop = vis.laptopOpacity;
+      t.lidClose = 0;
+    } else if (completing && this.cur.laptop > 0.05) {
+      t.laptop = 1; // fecha a tampa antes de sumir
+      t.lidClose = 1;
+    } else {
+      t.laptop = 0;
+      t.lidClose = this.cur.lidClose;
+    }
+    t.workMix = vis.showLaptop || (completing && this.cur.laptop > 0.05) ? 1 : 0;
+
+    // Olhares ocasionais (só em estados calmos).
+    const calm = vis.expression === 'normal' || vis.expression === 'listening' || vis.expression === 'speaking' ||
+      vis.expression === 'happy' || vis.expression === 'love' || vis.expression === 'completed';
+    if (calm && time >= this.glanceAt) {
+      if (Math.random() < 0.5) {
+        this.glanceX = 0;
+        this.glanceY = 0;
+      } else {
+        this.glanceX = (Math.random() - 0.5) * 28;
+        this.glanceY = (Math.random() - 0.5) * 12;
+      }
+      this.glanceAt = time + 1.8 + Math.random() * 3.2;
+    }
+    t.lookX = calm ? this.glanceX * m : 0;
+    t.lookY = calm ? this.glanceY * m : 0;
+
+    switch (vis.expression) {
+      case 'listening': {
+        const lvl = this.micSpeech;
+        t.leftH += lvl * 16;
+        t.rightH += lvl * 16;
+        t.leftW += lvl * 5;
+        t.rightW += lvl * 5;
+        t.bounce -= lvl * 5 * m;
+        break;
+      }
+      case 'speaking': {
+        const env = this.speechEnv;
+        t.leftH = t.leftH * 0.88 + env * 24;
+        t.rightH = t.rightH * 0.88 + env * 24;
+        t.leftW += env * 5;
+        t.rightW += env * 5;
+        t.bounce = -env * 6 * m;
+        break;
+      }
+      case 'thinking':
+        t.lookY = -11;
+        t.lookX = Math.sin(time * 0.55) * 10 * m;
+        break;
+      case 'working':
+        t.lookY = 6; // olhando para o notebook
+        t.lookX = Math.sin(time * 1.1) * 7 * m;
+        break;
+      case 'happy':
+      case 'completed': {
+        const hop = 0.5 + 0.5 * Math.sin(time * TAU * 1.3);
+        t.bounce = -hop * 5 * m * (since < 2.5 ? 1 : 0.5);
+        break;
+      }
+      case 'love':
+        t.heartPulse = 1 + (0.5 + 0.5 * Math.sin(time * TAU * 1.1)) * 0.07 * m;
+        t.bounce = -(0.5 + 0.5 * Math.sin(time * TAU * 1.1)) * 3 * m;
+        break;
+      case 'surprised': {
+        // Abre rápido, sobe um pouco e estabiliza sem ficar enorme.
+        const k = easeInOut((since - 0.45) / 0.9);
+        t.leftH = 116 + (100 - 116) * k;
+        t.rightH = t.leftH;
+        t.leftW = 80 + (74 - 80) * k;
+        t.rightW = t.leftW;
+        t.bounce = -7 * (1 - k) * m;
+        break;
+      }
+      case 'sleepy':
+        t.bounce = Math.sin((time * TAU) / 5) * 3 * m;
+        t.lookY = 3;
+        break;
+      case 'confused':
+        t.lookX = Math.sin(time * 0.7) * 9 * m;
+        t.tiltLeft += Math.sin(time * 0.9) * 0.025 * m;
+        break;
+      case 'sleeping': {
+        const sa = getSleepAnimation(time, this.sleepAnim);
+        t.leftW = sa.eyeWidth;
+        t.rightW = sa.eyeWidth;
+        t.bounce = sa.eyeOffsetY * (m < 1 ? 0.4 : 1);
+        t.breath = 1;
+        t.lookY = 4;
+        break;
+      }
+      case 'waking':
+        t.lookY = -2;
+        break;
+      case 'interrupted':
+        t.lookY = -3;
+        break;
+      case 'reconnecting':
+        t.lookX = Math.sin(time * 1.4) * 11 * m;
+        break;
+      case 'offline':
+      case 'error':
+        t.lookY = 4;
+        t.lookX = Math.sin(time * 0.5) * 5 * m;
+        break;
+      default:
+        break;
     }
 
-    let tLW = 68, tRW = 68, tLH = 92, tRH = 92;
-    let tHappy = 0, tSleepy = 0, tTiltL = 0, tTiltR = 0, tBounce = Math.sin(this.phase * 0.8) * 3.5;
-    let eyeColor = '#38bdf8';
-    let isHeart = false;
-
-    if (isAsleep) {
-      const breath = Math.sin(this.phase * 0.55);
-      tLW = 76 + breath * 4;
-      tRW = 76 + breath * 4;
-      tLH = 16;
-      tRH = 16;
-      tBounce = breath * 6;
-      eyeColor = '#3b82f6';
-      this.eyeState.targetLookX = 0;
-      this.eyeState.targetLookY = 4;
-    } else if (isWorkingAtPc) {
-      tLW = 60; tRW = 60;
-      tLH = 62; tRH = 66;
-      tSleepy = 0.16;
-      tBounce = Math.sin(this.phase * 2.2) * 2.5;
-    } else if (expr === 'listening') {
-      tLW = 72 + this.micLevel * 18;
-      tRW = 72 + this.micLevel * 18;
-      tLH = 100 + this.micLevel * 28;
-      tRH = 100 + this.micLevel * 28;
-      tBounce = -this.micLevel * 12;
-    } else if (expr === 'thinking') {
-      tLW = 66; tRW = 66;
-      tLH = 68; tRH = 74;
-      tSleepy = 0.22;
-    } else if (expr === 'speaking') {
-      const pulse = Math.abs(Math.sin(this.phase * 1.9));
-      tLW = 72; tRW = 72;
-      tLH = 84 + pulse * 22;
-      tRH = 84 + pulse * 22;
-      tBounce = -pulse * 9;
-    } else if (expr === 'happy') {
-      tLW = 82; tRW = 82;
-      tLH = 82; tRH = 82;
-      tHappy = 1;
-      tBounce = -Math.abs(Math.sin(this.phase * 2.0)) * 10;
-    } else if (expr === 'love') {
-      tLW = 86; tRW = 86;
-      tLH = 86; tRH = 86;
-      isHeart = true;
-      tBounce = -Math.abs(Math.sin(this.phase * 2.2)) * 11;
-    } else if (expr === 'surprised') {
-      tLW = 84; tRW = 84;
-      tLH = 114; tRH = 114;
-      tBounce = -8;
-    } else if (expr === 'sleepy') {
-      tLW = 74; tRW = 74;
-      tLH = 56; tRH = 56;
-      tSleepy = 0.48;
-      tBounce = Math.sin(this.phase * 0.45) * 4;
-      eyeColor = '#3b82f6';
-    } else if (expr === 'confused' || expr === 'reconnecting') {
-      tLW = 62; tRW = 78;
-      tLH = 60; tRH = 98;
-      tTiltL = -0.14;
-      tTiltR = 0.08;
-    } else if (expr === 'angry' || expr === 'error') {
-      tLW = 76; tRW = 76;
-      tLH = 82; tRH = 82;
-      tTiltL = 0.1;
-      tTiltR = -0.1;
-      tBounce = Math.sin(this.phase * 7.5) * 2.5;
-      eyeColor = '#ff2a4b';
-    }
-
-    const kSlow = Math.min(1, 0.12 * dtFactor);
-    const kMed = Math.min(1, 0.18 * dtFactor);
-    const kFast = Math.min(1, 0.22 * dtFactor);
-
-    this.eyeState.lookX = lerp(this.eyeState.lookX, this.eyeState.targetLookX, kSlow);
-    this.eyeState.lookY = lerp(this.eyeState.lookY, this.eyeState.targetLookY, kSlow);
-    this.eyeState.leftW = lerp(this.eyeState.leftW, tLW, kMed);
-    this.eyeState.rightW = lerp(this.eyeState.rightW, tRW, kMed);
-    this.eyeState.leftH = lerp(this.eyeState.leftH, tLH, kMed);
-    this.eyeState.rightH = lerp(this.eyeState.rightH, tRH, kMed);
-    this.eyeState.happyCurve = lerp(this.eyeState.happyCurve, tHappy, kFast);
-    this.eyeState.sleepyLid = lerp(this.eyeState.sleepyLid, tSleepy, kMed);
-    this.eyeState.tiltLeft = lerp(this.eyeState.tiltLeft, tTiltL, kMed);
-    this.eyeState.tiltRight = lerp(this.eyeState.tiltRight, tTiltR, kMed);
-    this.eyeState.bounceY = lerp(this.eyeState.bounceY, tBounce, kMed);
-
-    const w = this.canvas.width;
-    const h = this.canvas.height;
-    ctx.clearRect(0, 0, w, h);
-
-    const baseCenterY = isWorkingAtPc ? h * 0.41 : h / 2;
-    const centerY = baseCenterY + this.eyeState.bounceY + this.eyeState.lookY;
-    const eyeSpacing = isWorkingAtPc ? 64 : 74;
-    const leftX = w / 2 - eyeSpacing + this.eyeState.lookX;
-    const rightX = w / 2 + eyeSpacing + this.eyeState.lookX;
-
-    const blinkScale = isAsleep ? 1 : (1 - this.eyeState.blink * 0.9);
-    const curLH = this.eyeState.leftH * blinkScale;
-    const curRH = this.eyeState.rightH * blinkScale;
-
-    const isAngry = !isAsleep && !isWorkingAtPc && (expr === 'angry' || expr === 'error');
-    this._drawRoundedEye(leftX, centerY, this.eyeState.leftW, curLH, 34, eyeColor, this.eyeState.sleepyLid, this.eyeState.tiltLeft, this.eyeState.happyCurve, isHeart, isAsleep, isAngry ? 1 : 0);
-    this._drawRoundedEye(rightX, centerY, this.eyeState.rightW, curRH, 34, eyeColor, this.eyeState.sleepyLid, this.eyeState.tiltRight, this.eyeState.happyCurve, isHeart, isAsleep, isAngry ? -1 : 0);
-
-    if (isAsleep) {
-      this._drawSleepDroplet(w / 2 + 10, centerY + 62, this.phase);
-      this._drawSleepZzz(w * 0.71, centerY - 26, this.phase);
-    } else if (isWorkingAtPc) {
-      this._drawThoughtCloud(w * 0.72, h * 0.17 + Math.sin(this.phase * 1.6) * 4.5, this.phase);
-      this._drawWorkingLaptop(w * 0.5, h * 0.77, this.phase);
-    } else if (isThinkingOnly) {
-      this._drawThoughtCloud(w * 0.72, h * 0.21 + Math.sin(this.phase * 1.6) * 4.5, this.phase);
+    if (this.pointerHovering && !vis.asleep && !vis.showLaptop && !this.lab) {
+      t.lookX = this.pointerX;
+      t.lookY = this.pointerY;
     }
   }
 
-  _drawRoundedEye(cx, cy, w, h, radius, color, sleepyLid, tiltRad, happyAmt, isHeart, isSleepingEyes, angryCut = 0) {
+  _interpolate(dt, vis) {
+    const c = this.cur;
+    const t = this.tgt;
+    const fastExpr = vis.expression === 'surprised' || vis.expression === 'interrupted' || vis.expression === 'waking';
+    const geo = vis.asleep ? 6 : fastExpr ? 18 : vis.expression === 'speaking' ? 16 : 11;
+    // Movimento contínuo de fala/escuta (segue o áudio) não conta como transição:
+    // assim conversar fica em ~30 FPS e só a troca de expressão sobe para 60.
+    const audioDriven = vis.expression === 'speaking' || vis.expression === 'listening';
+    const settling = this.time - this.exprSince < 0.9;
+    let diff = 0;
+
+    for (let k = 0; k < GEOMETRY_KEYS.length; k++) {
+      const key = GEOMETRY_KEYS[k];
+      if (!audioDriven || settling) diff = Math.max(diff, Math.abs(t[key] - c[key]) / 40);
+      c[key] = smooth(c[key], t[key], geo, dt);
+    }
+    for (let k = 0; k < SHAPE_KEYS.length; k++) {
+      const key = SHAPE_KEYS[k];
+      diff = Math.max(diff, Math.abs(t[key] - c[key]));
+      c[key] = smooth(c[key], t[key], 9, dt);
+    }
+    // Troca de formato (morph + crossfade curto): feliz, coração, olho fechado.
+    diff = Math.max(diff, Math.abs(t.happy - c.happy), Math.abs(t.heart - c.heart), Math.abs(t.closed - c.closed));
+    c.happy = smooth(c.happy, t.happy, 8, dt);
+    c.heart = smooth(c.heart, t.heart, 8, dt);
+    c.closed = smooth(c.closed, t.closed, t.closed > c.closed ? 5 : 7, dt);
+
+    diff = Math.max(diff, (Math.abs(t.r - c.r) + Math.abs(t.g - c.g) + Math.abs(t.b - c.b)) / 300);
+    c.r = smooth(c.r, t.r, 6, dt);
+    c.g = smooth(c.g, t.g, 6, dt);
+    c.b = smooth(c.b, t.b, 6, dt);
+
+    c.lookX = smooth(c.lookX, t.lookX, 6, dt);
+    c.lookY = smooth(c.lookY, t.lookY, 6, dt);
+    c.bounce = smooth(c.bounce, t.bounce, vis.expression === 'speaking' ? 18 : 9, dt);
+    c.breath = smooth(c.breath, t.breath, 8, dt);
+    c.heartPulse = smooth(c.heartPulse, t.heartPulse, 10, dt);
+    c.dim = smooth(c.dim, t.dim, 2.5, dt);
+
+    diff = Math.max(diff, Math.abs(t.laptop - c.laptop), Math.abs(t.cloud - c.cloud), Math.abs(t.sleepFx - c.sleepFx) * 0.5);
+    c.workMix = smooth(c.workMix, t.workMix, 4, dt);
+    c.laptop = smooth(c.laptop, t.laptop, t.laptop > c.laptop ? 4.5 : 3.2, dt);
+    c.lidClose = smooth(c.lidClose, t.lidClose, 3, dt);
+    if (c.laptop < 0.02 && t.laptop === 0) c.lidClose = 0;
+    c.cloud = smooth(c.cloud, t.cloud, 5, dt);
+    c.sleepFx = smooth(c.sleepFx, t.sleepFx, t.sleepFx > c.sleepFx ? 1.6 : 2.8, dt);
+    c.reconnectFx = smooth(c.reconnectFx, t.reconnectFx, 5, dt);
+    c.offlineFx = smooth(c.offlineFx, t.offlineFx, 4, dt);
+
+    this.transitioning = diff > 0.04 || this.blinkVal > 0;
+  }
+
+  // ---------- Desenho ----------
+
+  _eyeColor() {
+    const c = this.cur;
+    const r = Math.round(c.r);
+    const g = Math.round(c.g);
+    const b = Math.round(c.b);
+    const key = (r << 16) | (g << 8) | b;
+    if (key !== this.colorKey) {
+      this.colorKey = key;
+      this.colorStr = `rgb(${r},${g},${b})`;
+    }
+    return this.colorStr;
+  }
+
+  _draw(vis, time) {
     const ctx = this.ctx;
+    const c = this.cur;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+
+    const shift = getPixelShift(time, this.prefs.pixelShift, this.shift);
+    ctx.translate(shift.x, shift.y);
+
+    const glowPx = 20 * this.prefs.glow * (GLOW_BY_MODE[this._perfMode()] || 1) * this.scale;
+    const alpha = clamp01(this.prefs.eyeBrightness) * c.dim;
+    const color = this._eyeColor();
+
+    const centerY = MID - c.workMix * 34 + c.bounce + c.lookY;
+    const spacing = 74 - c.workMix * 10;
+    const leftX = MID - spacing + c.lookX;
+    const rightX = MID + spacing + c.lookX;
+    const blink = vis.allowBlink ? this.blinkVal : 0;
+
+    this._drawEye(leftX, centerY, c.leftW, c.leftH, c.tiltLeft, -1, blink, color, alpha, glowPx);
+    this._drawEye(rightX, centerY, c.rightW, c.rightH, c.tiltRight, 1, blink, color, alpha, glowPx);
+
+    if (c.sleepFx > 0.01) {
+      this._drawSleepDroplet(MID + 10, centerY + 62, time, c.sleepFx * clamp01(this.prefs.eyeBrightness), glowPx);
+      this._drawSleepZzz(MID * 1.42, centerY - 26, time, c.sleepFx * clamp01(this.prefs.eyeBrightness), glowPx);
+    }
+    if (c.cloud > 0.01) {
+      const bob = Math.sin(time * 2.6) * 4 * (this._reducedMotion() ? 0.2 : 1);
+      const cy = (c.workMix > 0.5 ? 66 : 80) + bob + (1 - c.cloud) * 10;
+      this._drawThoughtCloud(MID * 1.44, cy, time, c.cloud * clamp01(this.prefs.eyeBrightness), glowPx);
+    }
+    if (c.laptop > 0.01) {
+      this._drawWorkingLaptop(MID, 296 + (1 - c.laptop) * 40, time, c.laptop * clamp01(this.prefs.eyeBrightness), glowPx);
+    }
+    if (c.reconnectFx > 0.01) this._drawReconnectDots(MID, centerY + 86, time, c.reconnectFx * alpha, color);
+    if (c.offlineFx > 0.01) this._drawOfflineGlyph(MID, 330, c.offlineFx * alpha);
+  }
+
+  _drawEye(cx, cy, w, h, tilt, side, blink, color, alpha, glowPx) {
+    const ctx = this.ctx;
+    const c = this.cur;
+    const happy = c.happy;
+    const heart = c.heart;
+    const closed = c.closed;
+    const shapeA = clamp01(1 - (happy + heart + closed));
+
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(tiltRad);
-
+    ctx.rotate(tilt);
     ctx.shadowColor = color;
-    ctx.shadowBlur = isSleepingEyes ? 14 : 20;
     ctx.fillStyle = color;
     ctx.strokeStyle = color;
 
-    if (isSleepingEyes) {
+    if (shapeA > 0.01) {
+      // Morph: o olho normal "achata" enquanto vira arco/fechado/coração.
+      const eh = Math.max(6, h * c.breath * (1 - blink * 0.92) * (1 - 0.55 * happy - 0.8 * closed - 0.3 * heart));
+      const ew = Math.max(16, w * (1 + 0.12 * happy));
+      ctx.globalAlpha = alpha * shapeA;
+      ctx.shadowBlur = glowPx;
+      roundedRect(ctx, -ew / 2, -eh / 2, ew, eh, Math.min(34, ew / 2, eh / 2));
+      ctx.fill();
+
+      const lid = c.sleepy;
+      const angry = c.angry;
+      const glint = eh > 30 ? clamp01(1 - lid * 2.6) * clamp01(1 - angry) : 0;
+      if (lid > 0.02 || angry > 0.02 || glint > 0.01) {
+        ctx.save();
+        ctx.clip(); // pálpebras recortadas pelo próprio olho (sem retângulo vazando)
+        ctx.shadowBlur = 0;
+        if (glint > 0.01) {
+          ctx.globalAlpha = alpha * shapeA * glint * 0.55;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(-ew * 0.17, -eh * 0.22, Math.min(8.5, ew * 0.13), 0, TAU);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#000000';
+        if (lid > 0.02) {
+          const lidY = -eh / 2 + eh * lid;
+          ctx.beginPath();
+          ctx.moveTo(-ew / 2 - 4, -eh / 2 - 4);
+          ctx.lineTo(ew / 2 + 4, -eh / 2 - 4);
+          ctx.lineTo(ew / 2 + 4, lidY);
+          ctx.quadraticCurveTo(0, lidY + eh * 0.12 * lid, -ew / 2 - 4, lidY);
+          ctx.closePath();
+          ctx.fill();
+        }
+        if (angry > 0.02) {
+          // Sobrancelha: canto interno (perto do "nariz") mais baixo, espelhado nos dois olhos.
+          const inner = -eh / 2 + eh * 0.5 * angry;
+          const outer = -eh / 2 + eh * 0.06 * angry;
+          const innerX = side < 0 ? ew / 2 + 4 : -ew / 2 - 4;
+          const outerX = -innerX;
+          ctx.beginPath();
+          ctx.moveTo(outerX, -eh / 2 - 6);
+          ctx.lineTo(innerX, -eh / 2 - 6);
+          ctx.lineTo(innerX, inner);
+          ctx.lineTo(outerX, outer);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    if (happy > 0.01) {
+      // Arco feliz ^ ^
+      const aw = w * 0.5;
+      const ah = 22;
+      ctx.globalAlpha = alpha * clamp01(happy);
+      ctx.shadowBlur = glowPx;
+      ctx.lineWidth = 13;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-aw, ah * 0.35 - 6 * happy);
+      ctx.quadraticCurveTo(0, -ah * 1.3 - 6 * happy, aw, ah * 0.35 - 6 * happy);
+      ctx.stroke();
+    }
+
+    if (closed > 0.01) {
+      // Olho fechado em arco (dormindo).
       const sw = w * 0.54;
-      const sh = 18;
+      ctx.globalAlpha = alpha * clamp01(closed);
+      ctx.shadowBlur = glowPx * 0.7;
       ctx.lineWidth = 10;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(-sw, -sh * 0.25);
-      ctx.quadraticCurveTo(0, sh * 1.15, sw, -sh * 0.25);
+      ctx.moveTo(-sw, -4);
+      ctx.quadraticCurveTo(0, 20, sw, -4);
       ctx.stroke();
-      ctx.restore();
-      return;
     }
 
-    if (isHeart) {
-      const s = Math.min(w, h) * 0.52;
+    if (heart > 0.01) {
+      // Coração que cresce suavemente (sem aparecer de repente) e pulsa de leve.
+      const s = Math.min(w, Math.max(h, 70)) * 0.52 * (0.55 + 0.45 * heart) * c.heartPulse;
+      ctx.globalAlpha = alpha * clamp01(heart);
+      ctx.shadowBlur = glowPx;
       ctx.beginPath();
       ctx.moveTo(0, s * 0.65);
       ctx.bezierCurveTo(-s * 1.35, -s * 0.15, -s * 0.95, -s * 1.25, 0, -s * 0.45);
       ctx.bezierCurveTo(s * 0.95, -s * 1.25, s * 1.35, -s * 0.15, 0, s * 0.65);
       ctx.closePath();
       ctx.fill();
-      ctx.restore();
-      return;
-    }
-
-    if (happyAmt > 0.55) {
-      const aw = w * 0.56;
-      const ah = Math.max(18, h * 0.36);
-      ctx.lineWidth = 14;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-aw, ah * 0.45);
-      ctx.quadraticCurveTo(0, -ah * 1.25, aw, ah * 0.45);
-      ctx.stroke();
-      ctx.restore();
-      return;
-    }
-
-    const eh = Math.max(6, h);
-    const ew = Math.max(16, w);
-    const r = Math.min(radius, ew / 2, eh / 2);
-
-    ctx.beginPath();
-    drawRoundedRectPath(ctx, -ew / 2, -eh / 2, ew, eh, r);
-    ctx.fill();
-
-    if (eh > 30 && sleepyLid < 0.35) {
       ctx.shadowBlur = 0;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.globalAlpha = alpha * clamp01(heart) * 0.5;
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(-ew * 0.17, -eh * 0.22, Math.min(8.5, ew * 0.13), 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    if (sleepyLid > 0.02) {
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = '#000000';
-      const lidH = eh * sleepyLid;
-      ctx.fillRect(-ew / 2 - 6, -eh / 2 - 6, ew + 12, lidH + 6);
-    }
-
-    if (angryCut !== 0) {
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = '#000000';
-      ctx.beginPath();
-      if (angryCut > 0) {
-        ctx.moveTo(-ew / 2 - 8, -eh / 2 - 8);
-        ctx.lineTo(ew / 2 + 8, -eh / 2 - 8);
-        ctx.lineTo(ew / 2 + 8, -eh * 0.02);
-        ctx.lineTo(-ew / 2 - 8, -eh * 0.44);
-      } else {
-        ctx.moveTo(-ew / 2 - 8, -eh / 2 - 8);
-        ctx.lineTo(ew / 2 + 8, -eh / 2 - 8);
-        ctx.lineTo(ew / 2 + 8, -eh * 0.44);
-        ctx.lineTo(-ew / 2 - 8, -eh * 0.02);
-      }
-      ctx.closePath();
+      ctx.arc(-s * 0.42, -s * 0.42, s * 0.13, 0, TAU);
       ctx.fill();
     }
 
     ctx.restore();
   }
 
-  _drawSleepZzz(startX, startY, t) {
+  _drawSleepZzz(startX, startY, time, alpha, glowPx) {
     const ctx = this.ctx;
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#38bdf8';
+    ctx.shadowBlur = glowPx * 0.6;
+    ctx.fillStyle = '#7dd3fc';
     for (let i = 0; i < 3; i++) {
-      const p = (t * 0.22 + i * 0.33) % 1;
-      const x = startX + p * 36 + Math.sin(p * Math.PI * 2 + i) * 6;
-      const y = startY - p * 62;
-      const alpha = p < 0.2 ? p / 0.2 : p > 0.75 ? (1 - p) / 0.25 : 1;
-      const size = Math.round(14 + p * 16);
-
-      ctx.globalAlpha = Math.max(0, Math.min(1, alpha * 0.92));
-      ctx.shadowColor = '#38bdf8';
-      ctx.shadowBlur = 12;
-      ctx.fillStyle = '#7dd3fc';
-      ctx.font = `700 ${size}px "Segoe UI", system-ui, sans-serif`;
-      ctx.fillText('Z', x, y);
+      const z = getSleepZzz(time, i, this.zzz);
+      ctx.globalAlpha = clamp01(z.opacity * 1.2) * alpha;
+      ctx.font = zzzFont(z.size + 2);
+      ctx.fillText('Z', startX + z.x + Math.sin(z.progress * TAU + i) * 4, startY + z.y);
     }
     ctx.restore();
   }
 
-  _drawSleepDroplet(cx, cy, t) {
+  _drawSleepDroplet(cx, cy, time, alpha, glowPx) {
     const ctx = this.ctx;
+    const sa = getSleepAnimation(time, this.sleepAnim);
+    const scale = sa.bubbleScale * 1.15;
     ctx.save();
-    const breath01 = (Math.sin(t * 0.55 - Math.PI / 2) + 1) / 2;
-    const scale = 0.55 + breath01 * 0.75;
-    const floatY = -breath01 * 14;
-    ctx.translate(cx, cy + floatY);
+    ctx.translate(cx, cy + sa.bubbleOffsetY * 1.6);
     ctx.rotate(0.28);
     ctx.scale(scale, scale);
-
+    ctx.globalAlpha = alpha;
     ctx.shadowColor = '#38bdf8';
-    ctx.shadowBlur = 16;
+    ctx.shadowBlur = glowPx * 0.8;
     ctx.fillStyle = 'rgba(125, 211, 252, 0.34)';
     ctx.strokeStyle = '#7dd3fc';
     ctx.lineWidth = 3;
-
     ctx.beginPath();
     ctx.moveTo(0, -18);
     ctx.bezierCurveTo(16, -2, 22, 16, 0, 22);
@@ -519,59 +1051,75 @@ export class EyesRenderer {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-
     ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(224, 242, 254, 0.85)';
     ctx.beginPath();
-    ctx.ellipse(-6, 4, 3.2, 5.5, -0.35, 0, Math.PI * 2);
+    ctx.ellipse(-6, 4, 3.2, 5.5, -0.35, 0, TAU);
     ctx.fill();
     ctx.restore();
   }
 
-  _drawWorkingLaptop(cx, cy, t) {
+  _laptopGlowGradient(ctx) {
+    if (this.gradientCtx !== ctx || !this.laptopGlow) {
+      const g = ctx.createRadialGradient(0, -18, 8, 0, -24, 92);
+      g.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      this.laptopGlow = g;
+      this.gradientCtx = ctx;
+    }
+    return this.laptopGlow;
+  }
+
+  _drawWorkingLaptop(cx, cy, t, alpha, glowPx) {
     const ctx = this.ctx;
+    const lidClose = this.cur.lidClose;
+    const motion = this._reducedMotion() ? 0.25 : 1;
     ctx.save();
     ctx.translate(cx, cy);
+    ctx.globalAlpha = alpha;
 
-    const screenGlow = ctx.createRadialGradient(0, -18, 8, 0, -24, 92);
-    screenGlow.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
-    screenGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = screenGlow;
+    ctx.fillStyle = this._laptopGlowGradient(ctx);
+    ctx.globalAlpha = alpha * (1 - lidClose * 0.8);
     ctx.beginPath();
-    ctx.arc(0, -18, 92, 0, Math.PI * 2);
+    ctx.arc(0, -18, 92, 0, TAU);
     ctx.fill();
+    ctx.globalAlpha = alpha;
 
+    // Tampa (fecha a partir da dobradiça quando a tarefa termina).
     const lidW = 114;
-    const lidH = 66;
+    const lidH = 66 * (1 - lidClose * 0.9);
     const lidY = -lidH - 4;
     ctx.shadowColor = '#38bdf8';
-    ctx.shadowBlur = 14;
+    ctx.shadowBlur = glowPx * 0.7;
     ctx.fillStyle = '#071426';
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 3;
-    ctx.beginPath();
-    drawRoundedRectPath(ctx, -lidW / 2, lidY, lidW, lidH, 8);
+    roundedRect(ctx, -lidW / 2, lidY, lidW, lidH, Math.min(8, lidH / 2));
     ctx.fill();
     ctx.stroke();
 
-    ctx.shadowBlur = 6;
-    const lineColors = ['#38bdf8', '#7dd3fc', '#0ea5e9', '#bae6fd'];
-    for (let i = 0; i < 4; i++) {
-      const prog = ((t * 1.9 + i * 0.75) % 2.4) / 2.4;
-      const barW = 24 + Math.min(1, prog * 1.4) * (lidW - 44);
-      const y = lidY + 13 + i * 13;
-      ctx.fillStyle = lineColors[i % lineColors.length];
-      ctx.beginPath();
-      drawRoundedRectPath(ctx, -lidW / 2 + 12, y, barW, 5, 2.5);
-      ctx.fill();
-    }
-    if (Math.sin(t * 7) > 0) {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(lidW / 2 - 22, lidY + 51, 4, 7);
+    if (lidClose < 0.55) {
+      // Linhas de código digitadas + cursor piscante.
+      ctx.shadowBlur = glowPx * 0.3;
+      ctx.globalAlpha = alpha * (1 - lidClose * 1.8);
+      for (let i = 0; i < 4; i++) {
+        const prog = ((t * 0.8 * motion + i * 0.31) % 1);
+        const barW = 18 + Math.min(1, prog * 1.4) * (lidW - 44) * (i % 2 ? 0.72 : 1);
+        const y = lidY + 13 + i * 13 * (lidH / 66);
+        ctx.fillStyle = CODE_LINE_COLORS[i];
+        roundedRect(ctx, -lidW / 2 + 12 + (i === 2 ? 10 : 0), y, barW, 5, 2.5);
+        ctx.fill();
+      }
+      if (Math.sin(t * TAU * 1.6) > 0) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(lidW / 2 - 22, lidY + 51 * (lidH / 66), 4, 7);
+      }
+      ctx.globalAlpha = alpha;
     }
 
+    // Base com teclado.
     ctx.shadowColor = '#38bdf8';
-    ctx.shadowBlur = 10;
+    ctx.shadowBlur = glowPx * 0.5;
     ctx.fillStyle = '#0f2138';
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 2.6;
@@ -584,82 +1132,158 @@ export class EyesRenderer {
     ctx.fill();
     ctx.stroke();
 
+    const typing = lidClose < 0.3 ? 1 - lidClose / 0.3 : 0;
+    const leftTap = Math.max(0, Math.sin(t * TAU * 1.75)) * typing * motion;
+    const rightTap = Math.max(0, Math.sin(t * TAU * 1.75 + Math.PI)) * typing * motion;
+
     ctx.shadowBlur = 0;
-    ctx.fillStyle = 'rgba(125, 211, 252, 0.35)';
     for (let row = 0; row < 2; row++) {
       const ky = 5 + row * 9;
-      const kw = 10;
       for (let col = -4; col <= 4; col++) {
-        const kx = col * 13 - kw / 2;
-        ctx.beginPath();
-        drawRoundedRectPath(ctx, kx, ky, kw, 5, 1.5);
+        const kx = col * 13 - 5;
+        // Tecla acende quando a patinha encosta.
+        const lit = (col < 0 && row === 1 && col === -2 && leftTap < 0.15 && typing > 0) ||
+          (col > 0 && row === 1 && col === 2 && rightTap < 0.15 && typing > 0);
+        ctx.fillStyle = lit ? 'rgba(186, 230, 253, 0.9)' : 'rgba(125, 211, 252, 0.35)';
+        roundedRect(ctx, kx, ky, 10, 5, 1.5);
         ctx.fill();
       }
     }
 
-    const leftTap = Math.max(0, Math.sin(t * 11));
-    const rightTap = Math.max(0, Math.sin(t * 11 + Math.PI));
-
-    if (leftTap < 0.22) {
-      ctx.fillStyle = '#7dd3fc';
-      ctx.beginPath();
-      ctx.arc(-28, 12, 5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (rightTap < 0.22) {
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.arc(28, 12, 5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
+    // Patinhas digitando (alternadas).
     ctx.shadowColor = '#38bdf8';
-    ctx.shadowBlur = 12;
+    ctx.shadowBlur = glowPx * 0.6;
     ctx.fillStyle = '#bae6fd';
     ctx.beginPath();
-    ctx.ellipse(-30 + Math.sin(t * 5.5) * 4, 15 - leftTap * 12, 13, 9, -0.18, 0, Math.PI * 2);
+    ctx.ellipse(-30 + Math.sin(t * 5.5) * 4 * motion, 15 - leftTap * 12, 13, 9, -0.18, 0, TAU);
     ctx.fill();
-
     ctx.beginPath();
-    ctx.ellipse(30 + Math.cos(t * 5.5) * 4, 15 - rightTap * 12, 13, 9, 0.18, 0, Math.PI * 2);
+    ctx.ellipse(30 + Math.cos(t * 5.5) * 4 * motion, 15 - rightTap * 12, 13, 9, 0.18, 0, TAU);
     ctx.fill();
 
     ctx.restore();
   }
 
-  _drawThoughtCloud(cx, cy, t) {
+  _drawThoughtCloud(cx, cy, t, alpha, glowPx) {
     const ctx = this.ctx;
+    const grow = 0.8 + 0.2 * alpha;
     ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(grow, grow);
+    ctx.globalAlpha = alpha;
     ctx.shadowColor = '#38bdf8';
-    ctx.shadowBlur = 18;
+    ctx.shadowBlur = glowPx * 0.9;
     ctx.fillStyle = '#bae6fd';
 
     const bob1 = Math.sin(t * 2.4) * 2.5;
     const bob2 = Math.sin(t * 2.4 + 0.8) * 2.5;
     ctx.beginPath();
-    ctx.arc(cx - 46, cy + 44 + bob1, 5, 0, Math.PI * 2);
+    ctx.arc(-46, 44 + bob1, 5, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(-32, 30 + bob2, 8.5, 0, TAU);
     ctx.fill();
 
     ctx.beginPath();
-    ctx.arc(cx - 32, cy + 30 + bob2, 8.5, 0, Math.PI * 2);
+    ctx.arc(-22, 4, 17, 0, TAU);
+    ctx.arc(-4, -10, 21, 0, TAU);
+    ctx.arc(18, -4, 18, 0, TAU);
+    ctx.arc(26, 8, 14, 0, TAU);
+    ctx.arc(2, 10, 17, 0, TAU);
     ctx.fill();
 
-    ctx.beginPath();
-    ctx.arc(cx - 22, cy + 4, 17, 0, Math.PI * 2);
-    ctx.arc(cx - 4, cy - 10, 21, 0, Math.PI * 2);
-    ctx.arc(cx + 18, cy - 4, 18, 0, Math.PI * 2);
-    ctx.arc(cx + 26, cy + 8, 14, 0, Math.PI * 2);
-    ctx.arc(cx + 2, cy + 10, 17, 0, Math.PI * 2);
-    ctx.fill();
-
+    // Três pontinhos que acendem em sequência.
     ctx.shadowBlur = 0;
     ctx.fillStyle = '#0369a1';
     for (let i = 0; i < 3; i++) {
-      const bounce = Math.max(0, Math.sin(t * 3.5 - i * 0.9)) * 4.5;
+      const phase = (t * 1.4 - i * 0.22) % 1;
+      const lift = phase < 0.35 ? Math.sin((phase / 0.35) * Math.PI) : 0;
+      ctx.globalAlpha = alpha * (0.55 + 0.45 * lift);
       ctx.beginPath();
-      ctx.arc(cx - 12 + i * 13, cy + 3 - bounce, 3.3, 0, Math.PI * 2);
+      ctx.arc(-12 + i * 13, 3 - lift * 4.5, 3.3, 0, TAU);
       ctx.fill();
     }
     ctx.restore();
+  }
+
+  _drawReconnectDots(cx, cy, t, alpha, color) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.fillStyle = color;
+    for (let i = 0; i < 3; i++) {
+      const a = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * TAU * 1.2 - i * 0.9));
+      ctx.globalAlpha = alpha * a * 0.8;
+      ctx.beginPath();
+      ctx.arc(cx + (i - 1) * 12, cy, 3, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawOfflineGlyph(cx, cy, alpha) {
+    // Pequeno sinal de Wi-Fi riscado, em âmbar discreto.
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.8;
+    ctx.strokeStyle = '#f59e0b';
+    ctx.fillStyle = '#f59e0b';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    for (let i = 1; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.arc(cx, cy + 6, 7 * i, Math.PI * 1.25, Math.PI * 1.75);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy + 6, 2.2, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx - 12, cy - 10);
+    ctx.lineTo(cx + 12, cy + 10);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ---------- DOM (só quando muda) ----------
+
+  _updateDom(s, vis, time) {
+    if (this.vuFill && time - this.lastVuAt >= 0.1) {
+      const lvl = vis.expression === 'speaking' ? this.speechEnv * 0.9 : this.micLevel;
+      const pct = Math.max(0, Math.min(100, Math.round(lvl * 100)));
+      if (Math.abs(pct - this.lastVuPct) >= 3 || (pct === 0 && this.lastVuPct !== 0)) {
+        this.vuFill.style.width = `${pct}%`;
+        this.lastVuPct = pct;
+      }
+      this.lastVuAt = time;
+    }
+
+    if (this.statusEl) {
+      let text = '';
+      if (vis.expression === 'offline') text = 'Sem conexão com a internet';
+      else if (vis.expression === 'error') text = s.errorMessage || 'Algo deu errado. Toque para tentar de novo.';
+      else if (vis.expression === 'reconnecting') text = 'Reconectando...';
+      if (this.lab) text = '';
+      if (text !== this.lastStatusText) {
+        this.statusEl.textContent = text;
+        this.statusEl.classList.toggle('hidden', !text);
+        this.lastStatusText = text;
+      }
+    }
+  }
+
+  // Modo automático: se o aparelho não acompanha, baixa para o perfil equilibrado.
+  _watchPerformance(dt, measuredFps) {
+    if (this.prefs.perfMode !== 'auto' || this.downgraded) return;
+    const wanted = this.stats.requestedFps;
+    if (wanted >= 30 && measuredFps > 0 && measuredFps < wanted * 0.6) {
+      this.slowFor += dt;
+      if (this.slowFor > 4) {
+        this.downgraded = true;
+        this.needsResize = true;
+        this.log('AMOLED', 'Aparelho lento: animação passou para o perfil equilibrado.', 'warn');
+      }
+    } else {
+      this.slowFor = Math.max(0, this.slowFor - dt);
+    }
   }
 }

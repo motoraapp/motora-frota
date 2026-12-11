@@ -28,6 +28,8 @@ import { SupabaseMemoryClient } from './integrations/supabase.js';
 import { initKaggleUI } from './integrations/kaggle.js';
 import { DiagnosticsManager } from './ui/diagnostics.js';
 import { EyesRenderer } from './ui/eyes.js';
+import { OutputAnalyser } from './audio/output-analyser.js';
+import { initVisualSettings, loadVisualPrefs } from './ui/visual-settings.js';
 import {
   attachVersionBadge,
   createPasswordSpellingController,
@@ -66,6 +68,7 @@ export function bootstrapClaudinho() {
     timerLabel: document.getElementById('timerLabel'),
     timerCountdown: document.getElementById('timerCountdown'),
     orbCanvas: document.getElementById('orbCanvas'),
+    faceStatus: document.getElementById('faceStatus'),
     btnFullscreenEyes: document.getElementById('btnFullscreenEyes'),
     btnGearToggle: document.getElementById('btnGearToggle'),
     btnStartAlwaysOn: document.getElementById('btnStartAlwaysOn'),
@@ -221,6 +224,7 @@ export function bootstrapClaudinho() {
       log,
       onStart: () => {
         speechStartTimestamp = Date.now();
+        outputAnalyser?.ensure();
         if (isIOS) mic.pauseForIOSSpeech();
         if (recognition && !useVadEngine) {
           try { recognition.abort(); } catch (_) {}
@@ -263,6 +267,9 @@ export function bootstrapClaudinho() {
       },
     }
   );
+
+  // Analisador da voz reproduzida (olhinhos acompanham a intensidade real da fala).
+  const outputAnalyser = new OutputAnalyser({ audio: speechQueue.audio, isIOS, log });
 
   const transcription = new TranscriptionManager(async (chunks, signal, meta) => {
     const groqKey = getProviderKey('groq', storage);
@@ -471,23 +478,33 @@ export function bootstrapClaudinho() {
     log,
   });
 
+  // Objeto reutilizado a cada quadro (evita alocação no loop de renderização).
+  const eyesState = {};
   const eyes = new EyesRenderer({
     canvas: el.orbCanvas,
     amoledScreen: el.amoledScreen,
     vuFill: el.vuFill,
-    getState: () => ({
-      uiState: state.get(),
-      isSpeaking: speechQueue.running,
-      alwaysListening: alwaysListening && mic.healthy,
-      screenSleeping,
-      listenMode: conversation.listenMode,
-      inConversation: conversation.inConversation,
-      isWorkingOnTask: antigravity.isWorking,
-    }),
+    statusEl: el.faceStatus,
+    prefs: loadVisualPrefs(storage),
+    getState: () => {
+      eyesState.uiState = state.get();
+      eyesState.isSpeaking = speechQueue.running;
+      eyesState.alwaysListening = alwaysListening && mic.healthy;
+      eyesState.screenSleeping = screenSleeping;
+      eyesState.listenMode = conversation.listenMode;
+      eyesState.inConversation = conversation.inConversation;
+      eyesState.isWorkingOnTask = antigravity.isWorking;
+      eyesState.lastTaskOutcome = antigravity.lastOutcome;
+      eyesState.online = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+      eyesState.errorMessage = state.lastError?.mensagemUsuario || '';
+      return eyesState;
+    },
     getAnalyser: () => mic.analyser,
+    getOutputAnalyser: () => outputAnalyser.get(),
     log,
   });
   eyes.start();
+  const visualSettings = initVisualSettings({ eyes, storage, log });
 
   // Sincroniza pill de estado da máquina de estados centralizada
   state.subscribe((next) => {
@@ -720,6 +737,10 @@ export function bootstrapClaudinho() {
     btnFullscreenEyes: el.btnFullscreenEyes,
     btnGearToggle: el.btnGearToggle,
     onWakeLock: () => mic.requestWakeLock(),
+    // Ao voltar para a tela dos olhinhos, o laboratório sai e o estado real volta.
+    onModeChange: (eyesOnly) => {
+      if (eyesOnly) visualSettings?.exitLab();
+    },
   });
 
   const settingsUI = initSettingsPanel({
@@ -821,9 +842,9 @@ export function bootstrapClaudinho() {
         log('TOUCH', 'Toque AMOLED interrompeu fala', 'sys');
       } else {
         playChime(780, 0.09);
-        eyes.setMood('happy', 3200);
-        if (el.heardLine) el.heardLine.textContent = '^ ^ Que carinho bom!';
-        log('TOUCH', 'Carinho nos olhinhos AMOLED -> expressão HAPPY', 'sys');
+        const mood = eyes.pet(); // 1º toque: feliz; toques seguidos: corações
+        if (el.heardLine) el.heardLine.textContent = mood === 'love' ? '♥ ♥ Que carinho bom!' : '^ ^ Que carinho bom!';
+        log('TOUCH', `Carinho nos olhinhos AMOLED -> expressão ${mood.toUpperCase()}`, 'sys');
         if (!alwaysListening) startAlwaysListening();
       }
     });
@@ -874,6 +895,7 @@ export function bootstrapClaudinho() {
   const unlockAll = () => {
     mic.ensureAudioContext();
     speechQueue.unlockMobileAudio();
+    outputAnalyser.ensure();
   };
   document.addEventListener('pointerdown', unlockAll, { passive: true });
   document.addEventListener('touchend', unlockAll, { passive: true });

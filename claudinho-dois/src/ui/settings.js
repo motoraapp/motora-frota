@@ -101,7 +101,7 @@ export function attachSaveButton(input, onSave) {
   ajustar();
 }
 
-export function initFullscreenMode({ btnFullscreenEyes, btnGearToggle, onWakeLock }) {
+export function initFullscreenMode({ btnFullscreenEyes, btnGearToggle, onWakeLock, onModeChange }) {
   const staticHost = isStaticHost();
   const isStandalonePWA =
     window.matchMedia('(display-mode: fullscreen)').matches ||
@@ -121,7 +121,9 @@ export function initFullscreenMode({ btnFullscreenEyes, btnGearToggle, onWakeLoc
       btnGearToggle.classList.toggle('hidden', !showGear);
       btnGearToggle.innerHTML = enable ? '&#9881;' : '&times;';
       btnGearToggle.title = enable ? 'Abrir configurações e informações' : 'Voltar para tela limpa (só olhinhos)';
+      btnGearToggle.setAttribute('aria-label', btnGearToggle.title);
     }
+    try { onModeChange?.(enable); } catch (_) {}
 
     if (enable) {
       onWakeLock?.();
@@ -181,42 +183,52 @@ export function initSettingsPanel({
     });
   }
 
-  // Cria opções de consentimento de fallback e barge-in
-  let consentBox = document.getElementById('claudinhoSafetyOptions');
-  if (!consentBox && voiceSelect) {
-    consentBox = document.createElement('div');
-    consentBox.id = 'claudinhoSafetyOptions';
-    consentBox.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin-top:6px;font-size:12px;color:#cbd5e1;';
-    consentBox.innerHTML = `
-      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-        <input type="checkbox" id="chkAllowFallback" style="width:auto;" />
-        <span>Permitir fallback automático para outro provedor de IA (opcional)</span>
-      </label>
-      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-        <input type="checkbox" id="chkBargeIn" style="width:auto;" />
-        <span>Permitir interromper a fala do Claudinho pela voz (quando AEC disponível)</span>
-      </label>
-      <div id="diagSummaryLine" class="mono-dim" style="font-size:11px;margin-top:2px;"></div>
-    `;
-    voiceSelect.insertAdjacentElement('afterend', consentBox);
+  // Opções de consentimento: reserva de IA (grupo IA) e interromper pela voz (grupo Voz).
+  // Cada uma é criada só se não existir e ligada uma única vez.
+  function criarCheck(id, texto, depoisDe) {
+    let chk = document.getElementById(id);
+    if (chk || !depoisDe) return chk;
+    const label = document.createElement('label');
+    label.className = 'check-row';
+    label.innerHTML = `<input type="checkbox" id="${id}" /><span></span>`;
+    label.querySelector('span').textContent = texto;
+    depoisDe.insertAdjacentElement('afterend', label);
+    return document.getElementById(id);
+  }
 
-    const chkFallback = document.getElementById('chkAllowFallback');
-    if (chkFallback) {
-      chkFallback.checked = isFallbackAllowed(storage);
-      chkFallback.addEventListener('change', () => {
-        safeSet(STORAGE_KEYS.ALLOW_FALLBACK, chkFallback.checked ? '1' : '0', storage);
-        log('IA', chkFallback.checked ? 'Fallback automático entre provedores AUTORIZADO.' : 'Fallback automático desativado (usa apenas o provedor escolhido).', 'sys');
-      });
-    }
+  const chkFallback = criarCheck(
+    'chkAllowFallback',
+    'Permitir fallback automático para outro provedor de IA (opcional)',
+    aiKeyHelp || aiApiKey
+  );
+  if (chkFallback && !chkFallback.dataset.ligado) {
+    chkFallback.dataset.ligado = '1';
+    chkFallback.checked = isFallbackAllowed(storage);
+    chkFallback.addEventListener('change', () => {
+      safeSet(STORAGE_KEYS.ALLOW_FALLBACK, chkFallback.checked ? '1' : '0', storage);
+      log('IA', chkFallback.checked ? 'Fallback automático entre provedores AUTORIZADO.' : 'Fallback automático desativado (usa apenas o provedor escolhido).', 'sys');
+    });
+  }
 
-    const chkBargeIn = document.getElementById('chkBargeIn');
-    if (chkBargeIn) {
-      chkBargeIn.checked = isBargeInEnabled(storage);
-      chkBargeIn.addEventListener('change', () => {
-        safeSet(STORAGE_KEYS.BARGE_IN, chkBargeIn.checked ? '1' : '0', storage);
-        onBargeInToggle?.(chkBargeIn.checked);
-      });
-    }
+  const chkBargeIn = criarCheck(
+    'chkBargeIn',
+    'Permitir interromper a fala do Claudinho pela voz (quando AEC disponível)',
+    voiceSelect
+  );
+  if (chkBargeIn && !chkBargeIn.dataset.ligado) {
+    chkBargeIn.dataset.ligado = '1';
+    chkBargeIn.checked = isBargeInEnabled(storage);
+    chkBargeIn.addEventListener('change', () => {
+      safeSet(STORAGE_KEYS.BARGE_IN, chkBargeIn.checked ? '1' : '0', storage);
+      onBargeInToggle?.(chkBargeIn.checked);
+    });
+  }
+
+  if (!document.getElementById('diagSummaryLine') && voiceSelect) {
+    const diag = document.createElement('div');
+    diag.id = 'diagSummaryLine';
+    diag.className = 'mono-dim diag-line';
+    voiceSelect.insertAdjacentElement('afterend', diag);
   }
 
   function populateModels(providerId) {
@@ -279,7 +291,7 @@ export function initSettingsPanel({
   syncProviderUI();
 
   // Campos do Hub (Antigravity / Voz Neural do PC) e chave de memória na nuvem
-  function criarCampoHub(id, placeholder, storageKey, tipo) {
+  function criarCampoHub(id, placeholder, storageKey, tipo, slotId) {
     if (!aiApiKey || document.getElementById(id)) return null;
     const inp = document.createElement('input');
     inp.id = id;
@@ -291,15 +303,20 @@ export function initSettingsPanel({
     inp.autocomplete = 'off';
     inp.value = safeGet(storageKey, '', storage);
     inp.addEventListener('input', () => safeSet(storageKey, inp.value.trim(), storage));
-    const ref = document.getElementById('hubTokenInput') || document.getElementById('hubUrlInput') || aiApiKey;
-    ref.insertAdjacentElement('afterend', inp);
+    const slot = slotId ? document.getElementById(slotId) : null;
+    if (slot) {
+      slot.appendChild(inp); // cada campo no seu grupo (PC ou Memória)
+    } else {
+      const ref = document.getElementById('hubTokenInput') || document.getElementById('hubUrlInput') || aiApiKey;
+      ref.insertAdjacentElement('afterend', inp);
+    }
     return inp;
   }
 
-  const hubUrlInput = criarCampoHub('hubUrlInput', 'Endereço do PC (Antigravity) — https://....trycloudflare.com', STORAGE_KEYS.HUB_URL, 'url');
-  const hubTokenInput = criarCampoHub('hubTokenInput', 'Token do PC (config.json do hub)', STORAGE_KEYS.HUB_TOKEN, 'password');
+  const hubUrlInput = criarCampoHub('hubUrlInput', 'Endereço do PC (Antigravity) — https://....trycloudflare.com', STORAGE_KEYS.HUB_URL, 'url', 'hubFieldsSlot');
+  const hubTokenInput = criarCampoHub('hubTokenInput', 'Token do PC (config.json do hub)', STORAGE_KEYS.HUB_TOKEN, 'password', 'hubFieldsSlot');
   getCloudMemoryKey(storage);
-  const memChaveInput = criarCampoHub('memChaveInput', 'Chave da memória (use a mesma em outro aparelho)', STORAGE_KEYS.CLOUD_KEY, 'text');
+  const memChaveInput = criarCampoHub('memChaveInput', 'Chave da memória (use a mesma em outro aparelho)', STORAGE_KEYS.CLOUD_KEY, 'text', 'memFieldsSlot');
 
   if (memChaveInput) {
     memChaveInput.addEventListener('change', () => {
