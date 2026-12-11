@@ -1,6 +1,6 @@
 # Mapa de linhas do código (gerado por ferramentas/mapa.mjs, não edite à mão)
 
-Gerado em 09/12/2026, 08:24:46. Procure aqui com Grep e leia só as linhas indicadas.
+Gerado em 10/12/2026, 23:34:39. Procure aqui com Grep e leia só as linhas indicadas.
 Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 
 ## index.html (14115 linhas)

@@ -7659,7 +7659,7 @@ td{padding:5px 4px;border-bottom:1px solid #f3f4f6;vertical-align:top;word-wrap:
         }
         function cauPagoDespesaItem(d, hist, al) {
             const enc = d && d.pix_extra && d.pix_extra.contrato_encerrado;
-            if (!enc || !enc.caucao_pago_em) return null;
+            if (!enc || !enc.caucao_pago_em || enc.caucao_sem_despesa) return null;
             const c30 = contrato30Info(enc, d);
             if (!c30 || !c30.pagoEm || !(c30.cauLiquida > 0.005)) return null;
             return {
