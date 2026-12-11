@@ -1,6 +1,6 @@
 // Configurações, constantes e persistência compatível com chaves legadas do Claudinho.
 
-export const CLAUDINHO_VERSAO = 'v2026.12.11-2300';
+export const CLAUDINHO_VERSAO = 'v2026.12.11-2400';
 
 export const DEFAULT_VOICE = 'pt-BR-AntonioNeural';
 export const ALLOWED_VOICES = Object.freeze([

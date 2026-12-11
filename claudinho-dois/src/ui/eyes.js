@@ -474,7 +474,7 @@ export class EyesRenderer {
     const completing = time < this.completedUntil;
 
     i.sleeping = Boolean(s.screenSleeping);
-    // Escuta passiva da palavra de ativação: olhos fechados; carinho/emoção abre os olhos.
+    // Escuta passiva da palavra de ativação: acordado, olhos abertos (sem nuvem de pensamento).
     i.passiveWake = s.listenMode === 'wake' && !s.inConversation && !speaking && !this.mood;
     i.speaking = speaking;
     i.listening = ui === 'listening' || ui === 'recording';

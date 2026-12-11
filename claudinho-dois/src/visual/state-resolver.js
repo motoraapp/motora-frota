@@ -43,7 +43,9 @@ export function resolveVisualState({
   } else if (speaking) {
     expression = 'speaking';
   } else if (passiveWake) {
-    expression = 'sleeping';
+    // Acordado esperando a palavra de ativação: olhos abertos e calmos.
+    // Dormir (olhos fechados e Zzz) só quando ele está dormindo de verdade (sleeping).
+    expression = validEmotion || 'normal';
   } else if (validEmotion) {
     expression = validEmotion;
   } else if (working) {
@@ -61,7 +63,7 @@ export function resolveVisualState({
     asleep,
     showLaptop: Boolean(working && !asleep),
     laptopOpacity: speaking ? 0.55 : validEmotion ? 0.72 : 1,
-    showThoughtCloud: Boolean(!asleep && !speaking && !offline && !error && (thinking || working)),
+    showThoughtCloud: Boolean(!asleep && !speaking && !offline && !error && (working || (thinking && !passiveWake))),
     showSleepEffects: asleep,
     allowBlink: !asleep && expression !== 'love' && expression !== 'happy' && expression !== 'completed',
     showReconnectDot: expression === 'reconnecting',

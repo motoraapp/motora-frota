@@ -237,10 +237,17 @@ test('resizeCanvas devolve null quando o canvas está escondido (não desenha à
 
 // ---------- prioridades de estado ----------
 
-test('sono prevalece sobre transcrição/processamento passivo da palavra de ativação', () => {
+test('acordado esperando a palavra de ativação fica de olhos abertos, sem nuvem de pensamento', () => {
   const v = resolveVisualState({ passiveWake: true, thinking: true, listening: true });
-  assert.equal(v.expression, 'sleeping');
+  assert.equal(v.expression, 'normal');
+  assert.equal(v.asleep, false);
+  assert.equal(v.showSleepEffects, false);
   assert.equal(v.showThoughtCloud, false);
+});
+
+test('a animação de dormir só aparece quando ele está dormindo de verdade', () => {
+  assert.equal(resolveVisualState({ sleeping: true, passiveWake: true }).expression, 'sleeping');
+  assert.equal(resolveVisualState({ sleeping: true }).showSleepEffects, true);
 });
 
 test('emoção não apaga o notebook de uma tarefa do Antigravity em andamento', () => {
@@ -358,16 +365,14 @@ test('fala segue o áudio real quando há analisador de saída', () => {
   assert.equal(r.getStats().audioSynced, true);
 });
 
-test('escuta passiva (wake) mantém olhos fechados mesmo transcrevendo; carinho abre', () => {
-  const { r, state, step } = makeRenderer({ listenMode: 'wake', inConversation: false, uiState: 'transcribing' });
+test('acordado esperando a palavra de ativação: olhos abertos mesmo transcrevendo; carinho alegra', () => {
+  const { r, step } = makeRenderer({ listenMode: 'wake', inConversation: false, uiState: 'transcribing' });
   step(1);
-  assert.equal(r.getStats().expression, 'sleeping');
+  assert.equal(r.getStats().expression, 'normal');
+  assert.ok(r.cur.sleepFx < 0.05, `sleepFx=${r.cur.sleepFx}`);
   r.pet();
-  step(0.2);
-  assert.equal(r.getStats().expression, 'waking'); // primeiro abre os olhos com calma
   step(1);
   assert.equal(r.getStats().expression, 'happy');
-  void state;
 });
 
 test('carinho repetido vira corações', () => {
