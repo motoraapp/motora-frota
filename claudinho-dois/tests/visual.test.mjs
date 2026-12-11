@@ -67,7 +67,8 @@ function makeRenderer(stateOverrides = {}, opts = {}) {
     getState: () => state,
     getAnalyser: () => null,
     getOutputAnalyser: opts.getOutputAnalyser || (() => null),
-    prefs: { pixelShift: false, ...(opts.prefs || {}) },
+    // Perfil fixo: "auto" depende dos núcleos da máquina (o GitHub tem 4 e cairia no Econômico).
+    prefs: { pixelShift: false, perfMode: 'high', ...(opts.prefs || {}) },
   });
   let time = 0;
   const step = (seconds, fps = 60) => {
