@@ -1,3 +1,4 @@
+import { PcTasks } from '../integrations/pc-tasks.js';
 // Orquestrador de conversa: gerencia estados, streaming IA -> fila de fala,
 // segurança determinística, wake word, modo senha e delegação ao Antigravity.
 
@@ -297,6 +298,19 @@ Personalidade e jeito de falar:
 
     // Verifica delegação direta ao Antigravity / TV Box SOMENTE quando for ordem acionável (nunca "O que é Antigravity?")
     const hub = getHubConfig(this.storage);
+    this.pcTasks ??= new PcTasks({
+      update: reply => this.onUiText({ reply }),
+      speak: reply => this.speakImmediate(reply),
+    });
+    if (hub.configured && (this.pcTasks.pending || getProviderKey('groq', this.storage))) {
+      try {
+        const original = String(userText);
+        if (await this.pcTasks.handle(original, hub, getProviderKey('groq', this.storage))) return;
+      } catch (error) {
+        this.onUiText({ reply: 'O Groq não conseguiu decidir sobre a delegação: ' + error.message });
+        return;
+      }
+    }
     const directAgy = ehPedidoAntigravityExplicito(clean, { hasHubConfig: hub.configured });
     if (directAgy.shouldRoute) {
       this.onUiText({ heard: `Você: "${clean}"` });
