@@ -417,7 +417,7 @@ async function pagamentoRecebido(aviso: Record<string, any>) { // eslint-disable
       const partes: string[] = [];
       if (oc.multa > 0.005) partes.push(`Multa (${mPct}%): ${brl(oc.multa)}`);
       if (oc.juros > 0.005) partes.push(`Juros (${jPct}% a.m. · ${oc.dias} dia${oc.dias > 1 ? "s" : ""}): ${brl(oc.juros)}`);
-      await admin.from("pix_history").insert({
+      const { error: feeError } = await admin.from("pix_history").insert({
         driver_id: d.id,
         vehicle_id: d.vehicle_id || null,
         sent_at: feeSentAt,
@@ -425,6 +425,7 @@ async function pagamentoRecebido(aviso: Record<string, any>) { // eslint-disable
         amount: oc.encargos,
         description: `${partes.join(" + ")} [atraso:${oc.id}]`,
       });
+      if (feeError) throw new Error("Falha ao registrar encargos: " + feeError.message);
     }
   }
 
@@ -433,7 +434,8 @@ async function pagamentoRecebido(aviso: Record<string, any>) { // eslint-disable
 <p><b>Motorista:</b> ${String(d.name).replace(/[<>&]/g, "")}<br><b>Valor:</b> ${brl(p.value)}<br><b>Data:</b> ${quando}<br><b>Código da cobrança:</b> ${p.id}</p>
 <p>${String(d.pix_description || p.description || "").replace(/[<>&]/g, "").replace(/\n/g, "<br>")}</p></body></html>`;
   const path = `${d.id}/asaas-${p.id}.html`;
-  await admin.storage.from("docs").upload(path, new TextEncoder().encode(html), { contentType: "text/html", upsert: true });
+  const { error: uploadError } = await admin.storage.from("docs").upload(path, new TextEncoder().encode(html), { contentType: "text/html", upsert: true });
+  if (uploadError) throw new Error("Falha ao salvar recibo Asaas: " + uploadError.message);
 
   // já entra como conferido (origem "asaas"): o banco não manda a IA conferir este arquivo
   const agora = new Date().toISOString();
@@ -444,7 +446,8 @@ async function pagamentoRecebido(aviso: Record<string, any>) { // eslint-disable
   }).select("id").single();
   if (error) throw new Error("registrar pagamento: " + error.message);
   // abate a cobrança e volta para "Em dia" (mesma regra dos comprovantes)
-  await admin.from("receipts").update({ confirmed_at: agora }).eq("id", rec.id); // dispara o gatilho de abatimento
+  const { error: confirmError } = await admin.from("receipts").update({ confirmed_at: agora }).eq("id", rec.id); // dispara o gatilho de abatimento
+  if (confirmError) throw new Error("Falha ao confirmar abatimento: " + confirmError.message);
 
   // Verifica se restou saldo devedor; se restou, gera automaticamente um novo Pix no Asaas para o restante
   const { restanteTotal } = await saldoAbertoMotorista(d);
