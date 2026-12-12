@@ -8653,6 +8653,26 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
                 try { const { data } = await sb.storage.from(BUCKET).download(r.arquivo_path); if (data) iaQrArquivos[r.id] = new File([data], 'QR-Code-Pix.png', { type: 'image/png' }); } catch (e) {}
             });
         }
+        async function copiarCodigoRobo() {
+            const codigo = String(roboAtual?.parear_codigo || '').replace(/[\s-]/g, '');
+            if (!codigo) { showToast('Código indisponível.', 'error'); return; }
+            try {
+                if (navigator.clipboard?.writeText) {
+                    await navigator.clipboard.writeText(codigo);
+                } else { throw new Error('Clipboard indisponível'); }
+            } catch (_) {
+                const campo = document.createElement('textarea');
+                campo.value = codigo;
+                campo.style.cssText = 'position:fixed;left:0;top:0;opacity:0;font-size:16px';
+                document.body.appendChild(campo);
+                try {
+                    campo.focus(); campo.select(); campo.setSelectionRange(0, codigo.length);
+                    if (!document.execCommand('copy')) throw new Error('Falha ao copiar');
+                } catch (e) { showToast('Não foi possível copiar o código.', 'error'); return; }
+                finally { campo.remove(); }
+            }
+            showToast('Código copiado!');
+        }
         function paintRobo(cfg) {
             roboAtual = cfg || {};
             const on = !!cfg.ativo;
@@ -8670,7 +8690,7 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
             const esperando = !!(cfg.qr || cfg.parear_numero);
             document.getElementById('roboParear').classList.toggle('hidden', !esperando);
             const info = document.getElementById('roboParearInfo');
-            if (cfg.parear_codigo) info.innerHTML = `<p class="text-xs mb-1">No celular: WhatsApp → Aparelhos conectados → Conectar aparelho → <b>Conectar com número de telefone</b>, e digite:</p><p class="text-2xl font-bold tracking-widest">${esc(String(cfg.parear_codigo).replace(/^(.{4})(.{4})$/, '$1-$2'))}</p>`;
+            if (cfg.parear_codigo) info.innerHTML = `<p class="text-xs mb-1">No celular: WhatsApp → Aparelhos conectados → Conectar aparelho → <b>Conectar com número de telefone</b>, e digite:</p><p class="text-2xl font-bold tracking-widest">${esc(String(cfg.parear_codigo).replace(/^(.{4})(.{4})$/, '$1-$2'))}</p><button type="button" class="mt-2 px-4 py-2 rounded-lg bg-blue-600 text-white font-bold text-sm" onclick="copiarCodigoRobo()">Copiar código</button>`;
             else if (cfg.parear_erro) info.innerHTML = `<p class="text-xs font-bold text-red-600">${esc(cfg.parear_erro)}</p>`;
             else info.innerHTML = cfg.parear_numero ? '<p class="text-xs">Gerando o código... aguarde.</p>' : '';
             if (cfg.qr && !cfg.parear_codigo && typeof qrcode === 'function') {
