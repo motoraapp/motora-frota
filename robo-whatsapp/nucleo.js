@@ -138,16 +138,23 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     let timer = null;
     const limite = acao === 'atendimento' || acao === 'audio_dono' ? PRAZO_IA : PRAZO_MOTORA;
     const prazo = new Promise((_, falha) => { timer = relogio.setTimeout(() => { parar.abort(); falha(new Error(`o MOTORA não respondeu em ${limite / 1000} s (${acao})`)); }, limite); });
-    const r = await Promise.race([fetchFn(URL_ROBO, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-robo-token': chave },
-      body: JSON.stringify({ acao, ...extra }),
-      signal: parar.signal,
-    }), prazo]).finally(() => relogio.clearTimeout(timer));
-    if (r.status === 403) throw new Error('Chave do robô errada.');
-    let corpo = {};
-    try { corpo = await r.json(); } catch { /* resposta sem conteúdo */ }
-    return { status: r.status, corpo };
+    try {
+      return await Promise.race([(async () => {
+        const r = await fetchFn(URL_ROBO, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-robo-token': chave },
+          body: JSON.stringify({ acao, ...extra }),
+          signal: parar.signal,
+        });
+        if (r.status === 403) throw new Error('Chave do robô errada.');
+        let corpo;
+        try { corpo = await r.json(); } catch (e) {
+          if (r.status < 400) throw new Error('Resposta inválida do MOTORA (' + acao + ')');
+          corpo = {};
+        }
+        return { status: r.status, corpo };
+      })(), prazo]);
+    } finally { relogio.clearTimeout(timer); }
   }
   const motora = async (acao, extra) => {
     const { status, corpo } = await motoraBruto(acao, extra);
@@ -497,7 +504,11 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
 
   // a mensagem já saiu: uma falha ao marcar nunca pode virar reenvio
   async function marcarEnviada(id) {
-    try { await motora('enviada', { id }); jaEnviadas.delete(id); return true; }
+    try {
+      const resposta = await motora('enviada', { id });
+      if (resposta?.ok !== true) throw new Error('Confirmação de envio inválida');
+      jaEnviadas.delete(id); return true;
+    }
     catch (e) { log('Mensagem enviada, mas ainda não consegui marcar:', e.message); return false; }
   }
 
@@ -648,7 +659,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     const ts = msg.messageTimestamp, seg = ts && ts.toNumber ? ts.toNumber() : Number(ts);
     if (seg && relogio.agora() - seg * 1000 > JANELA_RECEBER) return;
     vistas.add(key.id);
-    if (vistas.size > 5000) vistas.clear();
+    if (vistas.size > 5000) vistas.delete(vistas.values().next().value);
 
     const c = abrirConteudo(msg.message);
     const texto = textoDe(c);
