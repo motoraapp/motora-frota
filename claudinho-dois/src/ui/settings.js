@@ -1,3 +1,4 @@
+import { getHubConfig } from '../core/config.js';
 // Gerenciador de UI de configurações, modo tela cheia só olhinhos, modo soletrar senha,
 // validação de credenciais de provedores e atualização segura do Service Worker.
 
@@ -313,7 +314,8 @@ export function initSettingsPanel({
     return inp;
   }
 
-  const hubUrlInput = criarCampoHub('hubUrlInput', 'Endereço do PC (Antigravity) — https://....trycloudflare.com', STORAGE_KEYS.HUB_URL, 'url', 'hubFieldsSlot');
+  const hubUrlInput = criarCampoHub('hubUrlInput', 'Endereço do PC (Codex)', STORAGE_KEYS.HUB_URL, 'url', 'hubFieldsSlot');
+  if (hubUrlInput) hubUrlInput.value = getHubConfig(storage).rawUrl;
   const hubTokenInput = criarCampoHub('hubTokenInput', 'Token do PC (config.json do hub)', STORAGE_KEYS.HUB_TOKEN, 'password', 'hubFieldsSlot');
   getCloudMemoryKey(storage);
   const memChaveInput = criarCampoHub('memChaveInput', 'Chave da memória (use a mesma em outro aparelho)', STORAGE_KEYS.CLOUD_KEY, 'text', 'memFieldsSlot');
@@ -352,7 +354,7 @@ export function initSettingsPanel({
   attachSaveButton(hubTokenInput, async (valor) => {
     safeSet(STORAGE_KEYS.HUB_TOKEN, valor, storage);
     if (!valor) return 'Token apagado ✓';
-    const base = safeGet(STORAGE_KEYS.HUB_URL, '', storage).replace(/\/+$/, '');
+    const base = getHubConfig(storage).url;
     if (!base) return 'Salvo ✓ (falta o endereço do PC)';
     const res = await antigravity.testarConexao({ url: base, token: valor });
     if (res.authFailed) throw new Error('Salvo, mas o PC recusou esse token');

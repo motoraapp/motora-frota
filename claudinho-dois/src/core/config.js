@@ -132,7 +132,15 @@ export function getCloudMemoryKey(storage) {
 }
 
 export function getHubConfig(storage) {
-  const rawUrl = safeGet(STORAGE_KEYS.HUB_URL, '', storage).trim().replace(/\/+$/, '');
+  const savedUrl = safeGet(STORAGE_KEYS.HUB_URL, '', storage).trim().replace(/\/+$/, '');
+  const isPublishedPwa = typeof location !== 'undefined'
+    && location.origin === 'https://motoraapp.github.io'
+    && location.pathname.startsWith('/motora-frota/claudinho-dois/');
+  const oldTunnel = savedUrl === 'https://schedule-saves-chemistry-mailing.trycloudflare.com'
+    || savedUrl === 'https://occupational-epinions-sociology-jewel.trycloudflare.com';
+  const rawUrl = isPublishedPwa && (!savedUrl || oldTunnel)
+    ? 'https://runtime-kerry-share-stores.trycloudflare.com'
+    : savedUrl;
   const token = safeGet(STORAGE_KEYS.HUB_TOKEN, '', storage).trim();
   const url = /^https:\/\//i.test(rawUrl) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(rawUrl)
     ? rawUrl
