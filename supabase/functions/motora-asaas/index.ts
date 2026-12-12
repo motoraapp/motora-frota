@@ -34,7 +34,8 @@ const DIAS_ANTES = 1;
 const DEFAULT_ATRASO: Record<string, unknown> = { ativo: true, multa_pct: 10, juros_mes_pct: 2, vigencia_desde: "2026-11-12" };
 
 async function secret(key: string) {
-  const { data } = await admin.from("app_secrets").select("value").eq("key", key).maybeSingle();
+  const { data, error } = await admin.from("app_secrets").select("value").eq("key", key).maybeSingle();
+  if (error) throw new Error("Falha ao consultar configuração: " + key);
   return data?.value ?? null;
 }
 
@@ -101,7 +102,8 @@ function tirarAjustes(ex: Extra, usados: Extra[]) {
 // Regra de multa e juros no atraso alinhada ao Asaas (mês comercial de 30 dias pro rata die + prorrogação de fim de semana para próximo dia útil;
 // se passar do dia útil, conta desde o vencimento original). Padrão: 10% multa + 2% ao mês.
 async function getAtrasoConfig(): Promise<Extra> {
-  const { data } = await admin.from("app_settings").select("value").eq("key", "atraso_config").maybeSingle();
+  const { data, error } = await admin.from("app_settings").select("value").eq("key", "atraso_config").maybeSingle();
+  if (error) throw new Error("Falha ao consultar configuração de atraso");
   return { ...DEFAULT_ATRASO, ...(data?.value || {}) };
 }
 function atrasoDataBR(v: unknown): string {
@@ -226,10 +228,11 @@ async function criarQrAsaasEUpload(d: Extra, valor: number, desc: string) {
 
 async function saldoAbertoMotorista(d: Extra, cfg?: Extra) {
   const atrasoCfg = cfg || await getAtrasoConfig();
-  const [{ data: cobs }, { data: recs }] = await Promise.all([
+  const [{ data: cobs, error: cobError }, { data: recs, error: recError }] = await Promise.all([
     admin.from("pix_history").select("id, amount, sent_at, due_at, description").eq("driver_id", d.id).order("sent_at"),
     admin.from("receipts").select("id, created_at, confirmed_at, rejected_at, ai_status, ai_result").eq("driver_id", d.id).order("created_at"),
   ]);
+  if (cobError || recError) throw new Error("Falha ao consultar histórico financeiro");
   const vistos = new Set<string>();
   const pays: Extra[] = [];
   for (const r of recs ?? []) {
@@ -362,7 +365,7 @@ async function cobrarTodos() {
 
 // ----- pagamento recebido -----
 async function quemPagou(p: Record<string, any>) { // eslint-disable-line @typescript-eslint/no-explicit-any
-  const campos = "id, name, cpf, pix_extra, role, pix_description, pix_sent_at, pix_due_at, pix_amount";
+  const campos = "id, name, cpf, vehicle_id, pix_extra, role, pix_description, pix_sent_at, pix_due_at, pix_amount";
   // 1) pelo QR code da semana
   if (p.pixQrCodeId) {
     const { data } = await admin.from("profiles").select(campos).eq("role", "driver").contains("pix_extra", { asaas: { qrs: [p.pixQrCodeId] } }).limit(1);
@@ -397,7 +400,8 @@ async function pagamentoRecebido(aviso: Record<string, any>) { // eslint-disable
   }
   const d = quem;
   // não registra o mesmo pagamento duas vezes
-  const { data: ja } = await admin.from("receipts").select("id").eq("driver_id", d.id).contains("ai_result", { id_transacao: p.id }).maybeSingle();
+  const { data: ja, error: jaError } = await admin.from("receipts").select("id").eq("driver_id", d.id).contains("ai_result", { id_transacao: p.id }).maybeSingle();
+  if (jaError) throw new Error("Falha ao verificar duplicidade do pagamento");
   if (ja) return { ignorado: "pagamento já registrado" };
 
   const quando = p.clientPaymentDate || p.paymentDate || hojeBR();
