@@ -124,8 +124,9 @@ Deno.serve(async (req) => {
     }
 
     if (body.acao === "enviada" && body.id) {
-      await admin.from("whatsapp_queue").update({ status: "enviada", sent_at: new Date().toISOString() }).eq("id", body.id).eq("status", "pendente");
-      await admin.from("whatsapp_dono").update({ status: "enviada", sent_at: new Date().toISOString() }).eq("id", body.id).eq("status", "pendente");
+      const fila = await admin.from("whatsapp_queue").update({ status: "enviada", sent_at: new Date().toISOString() }).eq("id", body.id).eq("status", "pendente");
+      const dono = await admin.from("whatsapp_dono").update({ status: "enviada", sent_at: new Date().toISOString() }).eq("id", body.id).eq("status", "pendente");
+      if (fila.error || dono.error) return json({ error: "Não foi possível confirmar o envio" }, 503);
       return json({ ok: true });
     }
 
@@ -247,7 +248,8 @@ Deno.serve(async (req) => {
     // sessão do WhatsApp guardada no Supabase (pasta privada "robo"): o robô não perde a conexão quando o Hostless reinicia
     const ARQ = "sessao-whatsapp.zip";
     if (body.acao === "sessao_existe") {
-      const { data } = await admin.storage.from("robo").list("", { search: ARQ });
+      const { data, error } = await admin.storage.from("robo").list("", { search: ARQ });
+      if (error) return json({ error: "Não foi possível consultar a sessão" }, 503);
       return json({ existe: (data ?? []).some((f) => f.name === ARQ) });
     }
     if (body.acao === "sessao_enviar") {
@@ -261,7 +263,8 @@ Deno.serve(async (req) => {
       return json({ url: data.signedUrl });
     }
     if (body.acao === "sessao_apagar") {
-      await admin.storage.from("robo").remove([ARQ]);
+      const { error } = await admin.storage.from("robo").remove([ARQ]);
+      if (error) return json({ error: "Não foi possível apagar a sessão" }, 503);
       return json({ ok: true });
     }
     return json({ error: "ação desconhecida" }, 400);
