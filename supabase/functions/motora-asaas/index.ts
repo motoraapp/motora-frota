@@ -579,6 +579,10 @@ async function autorizarParcial(req: Request, body: Extra) {
   }
 
   const valor = r2(Number(pend.valor));
+  const saldoAtual = await saldoAbertoMotorista(d);
+  if (!Number.isFinite(valor) || valor < 1 || valor > saldoAtual.restanteTotal + 0.005 || d.pix_extra?.sem_cobranca || d.pix_extra?.contrato_encerrado || (pend.charge_sent_at ?? null) !== (d.pix_sent_at ?? null)) {
+    return json({ ok: false, error: "Pedido parcial desatualizado. Solicite novamente." }, 409);
+  }
   const { qr, qrPath } = await criarQrAsaasEUpload(d, valor, `MOTORA ${String(d.name).split(/\s+/)[0]} aut`);
   const asx: Extra = ex.asaas || {};
   ex.asaas = { ...asx, qr: qr.id, qrs: [qr.id, ...(asx.qrs || [])].slice(0, 12), criada_em: new Date().toISOString() };
@@ -623,7 +627,7 @@ Deno.serve(async (req) => {
     // 1) o Asaas avisando que o pagamento caiu
     const wTok = req.headers.get("asaas-access-token");
     if (wTok !== null) {
-      if (wTok !== (await secret("asaas_webhook_token"))) return json({ error: "proibido" }, 403);
+      if (!wTok || wTok !== (await secret("asaas_webhook_token"))) return json({ error: "proibido" }, 403);
       if (["PAYMENT_RECEIVED", "PAYMENT_CONFIRMED"].includes(body.event) && body.payment) {
         const out = await pagamentoRecebido(body.payment);
         console.log("asaas webhook", JSON.stringify(out));
