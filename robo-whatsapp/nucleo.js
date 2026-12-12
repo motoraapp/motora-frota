@@ -678,18 +678,12 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
         const a = await comRepeticao('atendimento', dados);
         if (a.pedir_audio) { await ouvirDono(msg, jid, contato); return; }
         if (a.tratado) {
-          await entregarAtendimento(a, msg, jid);
-          if (!telefone && arq) await avisarArquivoSemNumero(jid, msg); // pode ser comprovante: o dono confere
+          await entregarAtendimento(a, jid);
           return;
         }
       } catch (e) { vistas.delete(key.id); throw e; }
     }
     if (!texto && !arq) return;
-    if (!telefone) {
-      if (!arq) return;
-      await avisarArquivoSemNumero(jid, msg);
-      return;
-    }
     try {
       if (arq) await receberArquivo(msg, arq, telefone, jid);
       else {
@@ -713,14 +707,9 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     const buf = await baileys.downloadMediaMessage(msg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage });
     if (buf.length > MAX_ARQUIVO) { await responder(jid, 'Áudio muito grande. Mande um mais curto.'); return; }
     const r = await comRepeticao('audio_dono', { telefone, mime: c.audioMessage.mimetype || 'audio/ogg', b64: Buffer.from(buf).toString('base64') });
-    if (r.resposta) await responder(jid, r.resposta);
-    if (r.audio_b64 && sock) { await mandar(jid, { audio: Buffer.from(r.audio_b64, 'base64'), mimetype: 'audio/mpeg', ptt: true }); agendarBackup(); }
-    for (const e of r.envios || []) {
-      const para = await destino(e);
-      if (para) await responder(para, e.texto);
-    }
+    await entregarAtendimento(r, jid);
   }
-  async function entregarAtendimento(a, msg, jid) {
+  async function entregarAtendimento(a, jid) {
     if (a.resposta) await responder(jid, a.resposta);
     if (a.audio_b64 && sock) { await mandar(jid, { audio: Buffer.from(a.audio_b64, 'base64'), mimetype: 'audio/mpeg', ptt: true }); agendarBackup(); }
     for (const e of a.envios || []) {
