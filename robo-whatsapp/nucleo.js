@@ -181,7 +181,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
           if (await existeGuardada()) throw new Error('conexão guardada existe, mas não veio o endereço');
           return false;
         }
-        const r = await fetchFn(corpo.url);
+        const r = await fetchFn(corpo.url, { signal: AbortSignal.timeout(30000) });
         if (r.status === 404 || r.status === 400) {
           if (await existeGuardada()) throw new Error('conexão guardada existe, mas o download falhou');
           return false;
@@ -193,7 +193,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
           await motora('sessao_apagar').catch(() => {});
           return false;
         }
-        for (const [nome, b64] of Object.entries(arquivos)) fs.writeFileSync(path.join(PASTA, nome), Buffer.from(b64, 'base64'));
+        for (const [nome, b64] of Object.entries(arquivos)) fs.writeFileSync(path.join(PASTA, nome), Buffer.from(b64, 'base64'), { mode: 0o600 });
         log('Conexão do WhatsApp recuperada.');
         return true;
       } catch (e) {
@@ -220,7 +220,7 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
         if (!corpo.url) throw new Error('sem endereço para guardar');
         const pacote = empacotar(PASTA);
         if (!abrirPacote(pacote)) throw new Error('pacote incompleto');
-        const r = await fetchFn(corpo.url, { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: pacote });
+        const r = await fetchFn(corpo.url, { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: pacote, signal: AbortSignal.timeout(30000) });
         if (!r.ok) throw new Error('respondeu ' + r.status);
         ultimoBackup = relogio.agora();
         log('Conexão do WhatsApp guardada.');
