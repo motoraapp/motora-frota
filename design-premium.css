@@ -330,7 +330,7 @@ html[data-skin] .uiDlgBotao { min-height: 48px; }
 html[data-skin] #uiDlgSim { background: var(--accent) !important; color: var(--on-accent) !important; }
 html[data-skin] #uiDlgSim.perigo { background: var(--bad-solid) !important; color: #fff !important; }
 html[data-skin] #uiDlgNao { background: var(--btn2) !important; color: var(--text) !important; }
-html[data-skin] .uiDlgOpcao { min-height: 40px; padding: 8px 14px; border-radius: 999px; background: var(--btn2); color: var(--text); font-size: var(--fs-small); font-weight: 500; text-align: left; }
+html[data-skin] .uiDlgOpcao { min-height: 44px; padding: 8px 14px; border-radius: 999px; background: var(--btn2); color: var(--text); font-size: var(--fs-small); font-weight: 500; text-align: left; }
 html[data-skin] .uiDlgOpcao:active { background: var(--accent-tint); }
 
 /* Cartões dos motoristas */
@@ -339,7 +339,7 @@ html[data-skin] .motLista { display: grid; gap: var(--sp-3); }
 html[data-skin] .motCard { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card-2); }
 html[data-skin] .motCard.atraso { border-color: color-mix(in srgb, var(--bad) 55%, transparent); background: linear-gradient(var(--bad-tint), var(--bad-tint)), var(--card-2); }
 html[data-skin] .motCard.pendParcial { border-color: var(--bad) !important; box-shadow: 0 0 0 1px color-mix(in srgb, var(--bad) 55%, transparent), var(--shadow); }
-html[data-skin] .motPrincipal.blink-red { background: #dc2626 !important; color: #fff !important; animation: blinkRed 1.05s ease-in-out infinite; }
+html[data-skin] .motPrincipal.blink-red { background: #dc2626 !important; color: #fff !important; animation: none; }
 html[data-skin] .motTopo { display: flex; align-items: center; gap: 12px; min-width: 0; }
 html[data-skin] .motFoto { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 50%; background: var(--btn2); color: var(--muted); font-weight: 600; }
 html[data-skin] .motNome { font-size: 17px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
@@ -378,3 +378,9 @@ html[data-skin] .drvDeveValor { margin-top: 2px; font-size: 36px; font-weight: 7
 html[data-skin] .motListaBloco > .dobraTopo { padding: 4px 2px; }
 html[data-skin] button.dobraTopo { min-height: 44px !important; }
 @media (min-width: 1024px) { html[data-skin][data-design] .bottomNav button, html[data-skin][data-design] #drvTabs nav button { min-height: 44px; } }
+
+/* Revisão visual: alertas estáveis, foco e leitura em telas estreitas. */
+html[data-skin][data-design] .blink-red { animation: none !important; background-color: var(--bad-solid) !important; color: #fff !important; }
+html[data-skin] :is(input, select, textarea, [role="button"]):focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+html[data-skin] :is(#finCards, #appTotals) > * { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 360px) { html[data-skin] .motGrade { grid-template-columns: minmax(0, 1fr); } html[data-skin] .motTopo { flex-wrap: wrap; } html[data-skin] .motSituacao { max-width: 100%; } }
