@@ -565,11 +565,8 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
   // ---------- mensagens recebidas (comprovante de motorista e resposta do dono) ----------
   const vistas = new Set(), semNumeroAvisado = new Map();
   let filaRecebidas = Promise.resolve();
-  // pedido do dono (04/12/2026): o robô não responde ninguém e não lê nada que chega (nem comprovante, nem CONFIRMAR,
-  // nem pedido do dono); só envia os avisos da fila aos motoristas e ao dono. O resto do atendimento ficou desligado aqui.
-  const LER_RECEBIDAS = false;
-  // pedido do dono (06/12/2026): a exceção é o próprio dono. O robô guarda só a última mensagem dele e, de minuto em
-  // minuto (conferirDono), responde essa última. Mensagem de motorista e de qualquer outro continua sem leitura.
+  // Só a conversa do dono é processada; mensagens de motoristas e terceiros não são atendidas.
+  // A última mensagem do dono é conferida a cada 10 segundos, sem responder ao próprio robô.
   let ultimaDono = null;
   const segDe = (m) => { const ts = m && m.messageTimestamp; return Number(ts && ts.toNumber ? ts.toNumber() : ts) || 0; };
   // o número da locadora é o do dono (06/12/2026): ele escreve na conversa "comigo mesmo", que o WhatsApp marca como
@@ -606,16 +603,10 @@ export function criarRobo({ baileys, logger, qrcode, chave, porta = 0, fetchFn =
     const msg = ultimaDono;
     if (!msg || !sock) return;
     ultimaDono = null;
-    try { await tratarRecebida(msg); } catch (e) { if (!ultimaDono) ultimaDono = msg; throw e; } // falhou: tenta no próximo minuto
+    try { await tratarRecebida(msg); } catch (e) { if (!ultimaDono) ultimaDono = msg; throw e; } // falhou: tenta na próxima conferência
   }
   function aoReceber({ messages } = {}) {
-    if (!LER_RECEBIDAS) {
-      for (const msg of messages || []) filaRecebidas = filaRecebidas.then(() => guardarDono(msg)).catch((e) => log('Erro ao ver mensagem do dono:', e.message));
-      return filaRecebidas;
-    }
-    for (const msg of messages || []) {
-      filaRecebidas = filaRecebidas.then(() => tratarRecebida(msg)).catch((e) => log('Erro ao tratar mensagem recebida:', e.message));
-    }
+    for (const msg of messages || []) filaRecebidas = filaRecebidas.then(() => guardarDono(msg)).catch((e) => log('Erro ao ver mensagem do dono:', e.message));
     return filaRecebidas;
   }
   // o WhatsApp às vezes esconde o número (endereço @lid): tenta os caminhos que a biblioteca oferece
