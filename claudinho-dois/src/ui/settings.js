@@ -43,7 +43,7 @@ export function attachVersionBadge() {
     if (document.getElementById('versaoClaudinho')) return;
     const el = document.createElement('div');
     el.id = 'versaoClaudinho';
-    el.textContent = CLAUDINHO_VERSAO;
+    el.textContent = CLAUDINHO_VERSAO + " · Tablet 02";
     el.style.cssText = 'position:fixed;left:8px;bottom:calc(6px + env(safe-area-inset-bottom));z-index:99999;font:11px/1.2 ui-monospace,Menlo,monospace;color:rgba(255,255,255,.45);pointer-events:none;';
     document.body.appendChild(el);
   };

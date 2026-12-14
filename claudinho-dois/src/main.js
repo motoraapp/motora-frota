@@ -1,3 +1,4 @@
+import { tabletSettings } from './ui/tablet.js';
 // Ponto de entrada modular do Claudinho Dois: integra estados, microfone, VAD, transcrição,
 // barge-in, IA com streaming, voz neural, memória sincronizada, segurança e olhinhos AMOLED.
 
@@ -164,6 +165,9 @@ export function bootstrapClaudinho() {
   });
 
   // Estado auxiliar de hardware/escuta
+  const localOnly = () => document.getElementById('voiceEngine').value === 'local';
+  const hasRecognizer = () => localWhisper.isReady() || (!localOnly() && getProviderKey('groq', storage).startsWith('gsk_'));
+  let generation = 0;
   let alwaysListening = false;
   let screenSleeping = false;
   let activeTimerInterval = null;
@@ -273,7 +277,7 @@ export function bootstrapClaudinho() {
 
   const transcription = new TranscriptionManager(async (chunks, signal, meta) => {
     const groqKey = getProviderKey('groq', storage);
-    if (groqKey.startsWith('gsk_')) {
+    if (!localOnly() && groqKey.startsWith('gsk_')) {
       return transcreverComGroq(chunks, {
         sampleRate: meta.sampleRate,
         apiKey: groqKey,
@@ -326,7 +330,7 @@ export function bootstrapClaudinho() {
       }
 
       if (!useVadEngine) return;
-      const readyForStt = Boolean(getProviderKey('groq', storage).startsWith('gsk_') || localWhisper.isReady());
+      const readyForStt = Boolean(hasRecognizer());
       if (!readyForStt || transcription.busy || state.get() === ESTADOS.THINKING) {
         return;
       }
@@ -341,9 +345,10 @@ export function bootstrapClaudinho() {
         transcription
           .process(ev.audio, { sampleRate })
           .then((res) => {
+            if (!alwaysListening) return;
             if (res && res.text) {
               diag.updateMetrics({ sttMs: res.latencyMs || 0 });
-              log(res.engine || 'STT', `"${res.text}" (${res.latencyMs || 0}ms)`, 'info');
+              log(res.engine || 'STT', `Transcrição concluída (${res.latencyMs || 0}ms)`, 'info');
               conversation.handleSpokenText(res.text, res.engine || 'GROQ-STT');
             } else if (state.get() === ESTADOS.TRANSCRIBING) {
               state.set(alwaysListening && mic.healthy ? ESTADOS.LISTENING : ESTADOS.IDLE);
@@ -527,7 +532,7 @@ export function bootstrapClaudinho() {
   function updateListeningUI() {
     const recognitionReady = Boolean(
       mic.healthy &&
-      (getProviderKey('groq', storage).startsWith('gsk_') || localWhisper.isReady() || (!useVadEngine && recognition))
+      (hasRecognizer() || (!useVadEngine && recognition))
     );
     const activeAndHealthy = alwaysListening && mic.healthy;
 
@@ -597,6 +602,7 @@ export function bootstrapClaudinho() {
     };
 
     recognition.onresult = (event) => {
+      if (!alwaysListening || useVadEngine || localOnly()) return;
       let interim = '';
       let finalText = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -671,14 +677,35 @@ export function bootstrapClaudinho() {
 
   async function startAlwaysListening() {
     speechQueue.unlockMobileAudio();
+    const ticket = ++generation;
     const ok = await mic.start();
+    if (ticket !== generation) {
+      if (!alwaysListening) mic.stop();
+      return false;
+    }
     if (!ok) {
       updateListeningUI();
       return false;
     }
 
+    safeSet('c2.paused','no',storage);
     alwaysListening = true;
     vad.clearAll();
+    if (localOnly()) {
+      useVadEngine = true;
+      const hint = document.getElementById('voiceHint');
+      hint.textContent = 'Preparando o modelo local…';
+      await enableLocalWhisperFallback('escolha local');
+      if (ticket !== generation) return false;
+      if (!localWhisper.isReady()) {
+        stopAlwaysListening();
+        hint.textContent = 'Modelo indisponível. Escuta pausada, sem troca para a nuvem.';
+        return false;
+      }
+      hint.textContent = 'Transcrição local ativa.';
+      el.micNote.textContent = 'Whisper no aparelho. A conversa pode usar serviços externos.';
+      return true;
+    }
     playChime(587, 0.1);
     mic.requestWakeLock();
 
@@ -713,6 +740,11 @@ export function bootstrapClaudinho() {
   }
 
   function stopAlwaysListening() {
+    generation++;
+    safeSet('c2.paused','yes',storage);
+    document.getElementById('voiceHint').textContent = '';
+    conversation.pendingAuthAction = null;
+    if (conversation.listenMode === 'wake') conversation.inConversation = false;
     alwaysListening = false;
     transcription.cancel();
     vad.clearAll();
@@ -981,10 +1013,19 @@ export function bootstrapClaudinho() {
     });
   }, 3800);
 
+  tabletSettings({
+    storage, vad, pause:stopAlwaysListening, setMode:setListenMode,
+    interrupt:()=>{ if (speechQueue.running) conversation.interruptCurrentTurn('voice-settings'); },
+    idle:()=>alwaysListening && conversation.listenMode==='wake' && conversation.inConversation &&
+      !state.isBusyForReload() && !speechQueue.running && !antigravity.isWorking &&
+      !passwordCtrl.isActive() && !conversation.pendingAuthAction,
+    sleep:()=>{ conversation.inConversation=false; setScreenSleep(true); },
+  });
+
   // Auto-escuta gentil ao abrir (respeitando bloqueio de gesto do iOS/Android)
   let autoListenAttempted = false;
   async function tryAutoListen() {
-    if (autoListenAttempted || alwaysListening) return;
+    if (safeGet('c2.paused','no',storage) === 'yes' || autoListenAttempted || alwaysListening) return;
     autoListenAttempted = true;
     const ok = await startAlwaysListening();
     if (!ok) autoListenAttempted = false;

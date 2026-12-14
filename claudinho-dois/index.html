@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png?v=19" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=19" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg?v=19" />
-  <link rel="stylesheet" href="./style.css?v=20261211-2400" />
+  <link rel="stylesheet" href="./style.css?v=20261214-02" />
 </head>
 <body>
   <script>
@@ -139,7 +139,7 @@
               <input type="radio" name="listenMode" value="wake" checked />
               <div>
                 <strong>Acordar com "Claudinho"</strong>
-                <span>Acorda ao ouvir "Claudinho", conversa livremente e só volta a dormir quando você disser "vai dormir".</span>
+                <span>Acorda ao ouvir "Claudinho", conversa livremente e volta ao repouso por comando ou pelo tempo configurado.</span>
               </div>
             </label>
             <label class="mode-option">
@@ -149,6 +149,21 @@
                 <span>Toda frase que você falar vai direto para a IA (pausa o mic enquanto o Claudinho fala).</span>
               </div>
             </label>
+          </div>
+          <div class="field-stack">
+            <label class="field-label" for="voiceEngine">Transcrição da voz</label>
+            <select id="voiceEngine"><option value="auto">Automática · pode usar a nuvem</option><option value="local">Local · Whisper no aparelho</option></select>
+            <p class="field-hint">Local baixa o modelo na primeira vez. A conversa ainda pode enviar texto à IA. Ajustes de pausa e sensibilidade valem para Whisper.</p>
+            <output id="voiceHint" aria-live="polite"></output>
+            <label class="field-label" for="voiceDelay">Pausa após fala curta (ms)</label>
+            <select id="voiceDelay"><option>600</option><option>800</option><option selected>900</option><option>950</option></select>
+            <label class="field-label" for="voiceGain">Sensibilidade do microfone</label>
+            <select id="voiceGain"><option value="4">Baixa</option><option selected value="3">Normal</option><option value="2">Alta</option></select>
+            <label class="field-label" for="voiceWindow">Voltar a aguardar “Claudinho”</label>
+            <select id="voiceWindow"><option value="0">Só por comando</option><option value="15">Após 15 segundos</option><option value="30">Após 30 segundos</option><option value="60">Após 1 minuto</option></select>
+            <label class="field-label" for="nightMode">Brilho dos olhos à noite</label>
+            <select id="nightMode"><option value="off">Normal</option><option value="on">Reduzido</option></select>
+            <button type="button" id="cutVoice" class="btn btn-ghost">Interromper a fala</button>
           </div>
           <div class="browser-mic-note" id="micNote">
             Clique em <strong>Ativar Escuta Contínua</strong> no topo para liberar o microfone do navegador (Chrome/Edge recomendado para reconhecimento de voz contínuo em pt-BR).
@@ -308,6 +323,14 @@
             <h2>Memória</h2>
           </div>
           <div id="memFieldsSlot" class="field-stack"></div>
+          <div class="field-stack">
+            <label for="noteProject" class="field-label">Projeto da nota local</label>
+            <input id="noteProject" maxlength="60" value="Geral">
+            <label for="localNote">Nota neste navegador · fora da memória da IA</label>
+            <textarea id="localNote" rows="4" maxlength="4000" style="width:100%;box-sizing:border-box;color:inherit;background:#101820;border:1px solid #405064;border-radius:8px;padding:10px"></textarea>
+            <div><button type="button" class="btn-tiny" id="noteSave">Salvar</button> <button type="button" class="btn-tiny" id="noteExport">Exportar</button> <button type="button" class="btn-tiny" id="noteDelete">Apagar</button></div>
+            <output id="noteResult" aria-live="polite"></output>
+          </div>
           <button id="btnResetMem" class="btn btn-ghost">Limpar Memória</button>
         </div>
 
@@ -346,6 +369,6 @@
     </main>
   </div>
 
-  <script type="module" src="./app.js?v=20261211-2400"></script>
+  <script type="module" src="./app.js?v=20261214-02"></script>
 </body>
 </html>
