@@ -2,7 +2,7 @@
 // Prefixo exclusivo para NUNCA interferir nos caches do Motora Frota ou outros apps da mesma origem.
 
 const PREFIX = 'claudinho-dois-';
-const CACHE_NAME = PREFIX + 'v22-tablet-02';
+const CACHE_NAME = PREFIX + 'v21-7e1faf74';
 const ASSETS = [
   "./",
   "./app.js",
