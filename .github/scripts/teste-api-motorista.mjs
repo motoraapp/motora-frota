@@ -5,9 +5,14 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 const ler = arq => stripTypeScriptTypes(readFileSync('supabase/functions/' + arq, 'utf8'))
     .replace(/^import .*$/gm, '').replace(/^export /gm, '');
-const atender = Function('Date', ler('_shared/saldo.ts') + ler('motora-api-motorista/index.ts').split('const chaves =')[0] +
-    '\nreturn atender;')(class extends Date { static now() { return Date.parse('2026-12-16T12:00:00-03:00'); } });
-const codigo = '0002010014BR.GOV.BCB.PIX013600000000-0000-0000-0000-00000000000063040000';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const QRCode = require('qrcode'), jsQR = require('jsqr'), { PNG } = require('pngjs');
+const atender = Function('QRCode','jsQR','PNG','Date', ler('_shared/pix.ts') + ler('_shared/saldo.ts') + ler('motora-api-motorista/index.ts').split('const chaves =')[0] +
+    '\nreturn atender;')(QRCode,jsQR,PNG,class extends Date { static now() { return Date.parse('2026-12-16T12:00:00-03:00'); } });
+const html = readFileSync('index.html','utf8');
+const gerar = Function(html.slice(html.indexOf('function crc16(str)'),html.indexOf('const PIX_AUTO_TXID'))+';return pixGerarCodigo')();
+const codigo = gerar({chave:'00000000-0000-0000-0000-000000000000',valor:500});
 const enviada = '2026-12-13T12:00:00-03:00', venc = '2026-12-16T23:59:59-03:00';
 const perfil = { role:'driver', id:'a', name:'Ana', vehicle_id:'v', pix_sent_at:enviada, pix_due_at:venc,
     pix_amount:500, pix_code:codigo, pix_extra:{ asaas:{ qr:'qr', qr_restante:'qr' } }, cpf:'sigilo' };
@@ -57,6 +62,26 @@ assert.equal(a.multa.valor,0);
 const pix=await consultar('pix_atual');
 assert.equal(pix.valor.valor,500);
 assert.equal(pix.copia_e_cola,codigo);
+assert.match(pix.qr_code_imagem,/^data:image\/png;base64,/);
+const bytes=Buffer.from(pix.qr_code_imagem.split(',')[1],'base64');
+const png=PNG.sync.read(bytes);
+assert.equal(jsQR(new Uint8ClampedArray(png.data),png.width,png.height).data,codigo);
+let assinadas=0;
+admin.storage={from:()=>({download:()=>({data:new Blob([bytes])}),createSignedUrl:(path,ttl)=>{
+    assinadas++;
+    return {data:{signedUrl:'teste/'+path+'/'+ttl}};
+}})};
+perfil.pix_qr_path='b/pix-qr-1.png';
+assert.equal((await consultar('pix_atual')).qr_code_imagem,pix.qr_code_imagem);
+perfil.pix_qr_path='a/pix-qr-1.png';
+const assinado=await consultar('pix_atual');
+assert.equal(assinado.qr_code_imagem,'teste/a/pix-qr-1.png/600');
+assert.ok(assinado.qr_code_expira_em);
+perfil.pix_code=gerar({chave:'00000000-0000-0000-0000-000000000000',valor:1500});
+assert.equal((await consultar('pix_atual')).qr_code_imagem,null);
+perfil.pix_code=codigo;
+assert.equal(assinadas,1);
+delete perfil.pix_qr_path;
 assert.equal((await consultar('historico')).pagamentos.length,1);
 assert.deepEqual((await consultar('lembretes')).avisos.map(x=>x.tipo),['pix_disponivel','vence_hoje','parcial']);
 h.due_at=perfil.pix_due_at='2026-12-15T23:59:59-03:00';
@@ -65,6 +90,12 @@ assert.equal((await consultar('pix_atual')).ativo,false);
 db.pix_history.splice(1,1);
 assert.equal((await consultar('resumo')).saldo.valor,550.33);
 assert.equal((await consultar('lembretes')).avisos[0].multa.valor,50);
+db.pix_history.push({driver_id:'a',amount:50.33,encargo_de:h.id,juros_fixos:0.33,juros_ate:'2026-12-16',description:'Encargos [atraso:semana]'});
+db.receipts.push({...r,ai_result:{valor:250}});
+const segunda=await consultar('resumo');
+assert.equal(segunda.saldo.valor,300.33);
+assert.equal(segunda.multa.valor,50);
+db.receipts.pop();db.pix_history.pop();
 perfil.pix_extra.contrato_encerrado=true;
 await consultar('historico',403);
 delete perfil.pix_extra.contrato_encerrado;

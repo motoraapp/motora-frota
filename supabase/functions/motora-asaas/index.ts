@@ -105,7 +105,7 @@ async function cobrarMotorista(d: Record<string, any>) { // eslint-disable-line 
   const ex: Extra = { ...(d.pix_extra || {}) };
   const asx: Extra = ex.asaas || {};
   if (venc.faltam > DIAS_ANTES) return { motorista: d.name, pulou: `faltam ${venc.faltam} dias` };
-  if (asx.vencimento === venc.iso || ex.picpay?.vencimento === venc.iso) return { motorista: d.name, pulou: "cobrança desta semana já criada" };
+  if ((d.pix_due_at && new Date(d.pix_due_at).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) === venc.iso) || asx.vencimento === venc.iso || ex.picpay?.vencimento === venc.iso) return { motorista: d.name, pulou: "cobrança desta semana já criada" };
 
   // devolução informada: no máximo 2 cobranças depois do aviso; caução e multas não entram (multas saem da caução)
   if (ex.devolucao) {
@@ -146,7 +146,7 @@ async function cobrarMotorista(d: Record<string, any>) { // eslint-disable-line 
   // ----- atualiza o motorista (o banco cria o histórico e a data de pagamento sozinho) -----
   tirarAjustes(ex, ajustes);
   delete ex.repetir; delete ex.descricao; delete ex.valor; delete ex.ultimo_enviado;
-  delete ex.parcial; delete ex.parcial_pendente; delete ex.atraso_qr;
+  delete ex.parcial; delete ex.parcial_pendente; delete ex.atraso_qr; delete ex.multa_apurada_em;
   if (novoRepetir) Object.assign(ex, { repetir: true, descricao: novoRepetir.descricao, valor: d.pix_extra.valor, ultimo_enviado: true });
   if (cauCobrada) ex.caucao = { ...cau, cobradas: Number(cau.cobradas || 0) + 1 };
   if (multas.length) { const ids = new Set(multas.map((i: Extra) => i.id)); ex.multas = { ...ex.multas, itens: ex.multas.itens.map((i: Extra) => ids.has(i.id) ? { ...i, cobrada: hojeBR() } : i) }; }
@@ -267,7 +267,7 @@ async function cobrarTodos() {
 
 // ----- pagamento recebido -----
 async function quemPagou(p: Record<string, any>) { // eslint-disable-line @typescript-eslint/no-explicit-any
-  const campos = "id, name, cpf, pix_extra, role, pix_description, pix_sent_at, pix_due_at, pix_amount";
+  const campos = "id, name, cpf, vehicle_id, pix_extra, role, pix_description, pix_sent_at, pix_due_at, pix_amount";
   // 1) pelo QR code da semana
   if (p.pixQrCodeId) {
     const { data } = await admin.from("profiles").select(campos).eq("role", "driver").contains("pix_extra", { asaas: { qrs: [p.pixQrCodeId] } }).limit(1);
@@ -306,32 +306,7 @@ async function pagamentoRecebido(aviso: Record<string, any>) { // eslint-disable
   if (ja) return { ignorado: "pagamento já registrado" };
 
   const quando = p.clientPaymentDate || p.paymentDate || hojeBR();
-  // Se havia multa/juros em aberto antes deste pagamento, registra a cobrança dos encargos no histórico antes do recibo
-  // para que o abatimento automático não transforme multa/juros pagos em crédito da próxima semana.
-  const encargos: Extra[] = [];
-  const saldoAntes = await saldoAbertoMotorista(d);
-  // Enquanto ainda sobra principal vencido, o abatimento recalcula os encargos
-  // sobre o que ficou em aberto. Só fixa os encargos ao cobrir o principal vencido.
-  if (saldoAntes.encargosTotal > 0.005) {
-    const mPct = Number(saldoAntes.atrasoCfg?.multa_pct ?? 10);
-    const jPct = Number(saldoAntes.atrasoCfg?.juros_mes_pct ?? 2);
-    for (const oc of saldoAntes.atrasoCharges) {
-      if (Number(p.value) < oc.acumulado) break;
-      const sentTs = new Date(oc.sent_at).getTime();
-      const feeSentAt = new Date(Math.min(Date.now() - 3000, sentTs + 5000)).toISOString();
-      const partes: string[] = [];
-      if (oc.multa > 0.005) partes.push(`Multa (${mPct}%): ${brl(oc.multa)}`);
-      if (oc.juros > 0.005) partes.push(`Juros (${jPct}% a.m. · ${oc.dias} dia${oc.dias > 1 ? "s" : ""}): ${brl(oc.juros)}`);
-      encargos.push({
-        vehicle_id: d.vehicle_id || null,
-        sent_at: feeSentAt,
-        due_at: oc.due_at,
-        amount: oc.encargos,
-        description: `${partes.join(" + ")} [atraso:${oc.id}]`,
-      });
-    }
-  }
-
+  // O banco registra os encargos uma única vez, junto com o abatimento dos três canais.
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Pagamento confirmado</title></head><body style="font-family:sans-serif">
 <h2>MOTORA – Pagamento confirmado pelo Asaas</h2>
 <p><b>Motorista:</b> ${String(d.name).replace(/[<>&]/g, "")}<br><b>Valor:</b> ${brl(p.value)}<br><b>Data:</b> ${quando}<br><b>Código da cobrança:</b> ${p.id}</p>
@@ -340,12 +315,12 @@ async function pagamentoRecebido(aviso: Record<string, any>) { // eslint-disable
   await admin.storage.from("docs").upload(path, new TextEncoder().encode(html), { contentType: "text/html", upsert: true });
 
   const { data: registrado, error } = await admin.rpc("registrar_pix_asaas", {
-    p_driver: d.id, p_arquivo: `Pagamento Asaas ${quando}.html`, p_path: path, p_encargos: encargos,
+    p_driver: d.id, p_arquivo: `Pagamento Asaas ${quando}.html`, p_path: path, p_encargos: [],
     p_result: { origem: "asaas", valor: Number(p.value), situacao: "realizado", id_transacao: p.id, data_hora: quando, pagador_nome: d.name, problemas: [] },
   });
   if (error) throw new Error("registrar pagamento: " + error.message);
   if (!registrado) return { ignorado: "pagamento já registrado" };
-  return atualizarPixRestante(d.id, null, { valor: Number(p.value), quando, qrPago: p.pixQrCodeId });
+  return atualizarPixRestante(d.id, null, { transacao: p.id, valor: Number(p.value), quando, qrPago: p.pixQrCodeId });
 }
 
 // Só lê pagamentos já registrados. Nunca lança o restante no histórico.
@@ -367,8 +342,12 @@ async function atualizarPixRestante(id: string, recibo: string | null, banco?: E
     nome = d.name;
     const saldo = await saldoAbertoMotorista(d);
     restante = saldo.restanteTotal;
-    const pago = saldo.pays.find(r => String(r.id) === recibo);
-    if (recibo && !pago) return { ignorado: "recibo recusado ou repetido" };
+    const reaberto = recibo === "reaberto";
+    const pago = saldo.pays.find(r => banco ? r.ai_result?.id_transacao === banco.transacao : String(r.id) === recibo);
+    const receipt_id = pago?.id;
+    if (banco) banco.recibo = receipt_id;
+    if (d.deleted_at || d.pix_extra?.contrato_encerrado || d.pix_extra?.sem_cobranca || d.pix_extra?.muse_demonstracao) return { ignorado: "contrato inativo" };
+    if (recibo && !reaberto && !pago) return { ignorado: "recibo recusado ou repetido" };
     const dispensa = !recibo && !banco;
     if (dispensa && !saldo.temAbatimentoParcial) return { ignorado: "sem pagamento parcial" };
     const valor = Number(banco?.valor ?? pago?.paid_amount ?? pago?.ai_result?.valor);
@@ -382,8 +361,10 @@ async function atualizarPixRestante(id: string, recibo: string | null, banco?: E
       }
       if (banco) {
         await avisar({ type: "master_alert", title: `${nome} pagou ${brl(valor)}`, body: "Pagamento conferido pelo Asaas. O recibo vai para o WhatsApp dele.", url: "/" });
-        await avisar({ type: "driver_alert", driver_id: id, title: "Recibo de pagamento", body: `Recebemos seu pagamento de ${brl(valor)} em ${banco.quando.split("-").reverse().join("/")}. Obrigado!${d.pix_description ? "\nReferente a: " + String(d.pix_description).replace(/\n/g, " · ") : ""}`, url: "/?aba=pagamento" });
+        await avisar({ type: "driver_alert", driver_id: id, receipt_id, title: "Recibo de pagamento", body: `Recebemos seu pagamento de ${brl(valor)} em ${banco.quando.split("-").reverse().join("/")}. Obrigado!${d.pix_description ? "\nReferente a: " + String(d.pix_description).replace(/\n/g, " · ") : ""}`, url: "/?aba=pagamento" });
       }
+      if (!banco && receipt_id) await avisar({ type: "driver_alert", driver_id: id, receipt_id,
+        title: "Pagamento confirmado", body: `Recebemos ${brl(valor)}. Seu pagamento está em dia.`, url: "/?aba=pagamento" });
       return { ok: true, restante };
     }
 
@@ -396,18 +377,21 @@ async function atualizarPixRestante(id: string, recibo: string | null, banco?: E
       if (!qr.payload && !qrPath) throw new Error("Pix sem código e sem imagem");
       asx.criada_em = new Date().toISOString();
     }
+    if (ativo) asx.criada_em = new Date().toISOString(); // QR ainda disponível, revalidado para o saldo.
     ex.asaas = { ...asx, qr: qr.id, qr_restante: qr.id, qrs: [...new Set([qr.id, asx.qr, ...(asx.qrs || [])].filter(Boolean))].slice(0, 12) };
     // Uma dispensa ou outro pagamento pode ter chegado enquanto o Asaas respondia.
     if (!ativo && (await saldoAbertoMotorista(d)).restanteTotal !== restante) return { ignorado: "saldo mudou" };
     await salvarQrParcialNoPerfil(id, qr, qrPath, restante, ex);
     if (dispensa && ativo) return { ok: true, restante };
+    if (reaberto) return { ok: true, restante };
     const body = dispensa ? `Multa e juros dispensados. O Pix de ${brl(restante)} está disponível na aba Pagamento.`
       : `Recebemos seu pagamento parcial${valor > 0 ? " de " + brl(valor) : ""}. Geramos um novo Pix de ${brl(restante)} com o valor restante, já disponível na aba Pagamento.`;
-    await avisar({ type: "driver_alert", driver_id: id, title: dispensa ? "Pix atualizado" : "Pagamento parcial confirmado", body, url: "/?aba=pagamento" });
+    await avisar({ type: "driver_alert", driver_id: id, receipt_id, title: dispensa ? "Pix atualizado" : "Pagamento parcial confirmado", body, url: "/?aba=pagamento" });
     if (banco) await avisar({ type: "master_alert", title: `${nome} pagou parte (${brl(valor)})`, body: `Falta ${brl(restante)}. Pix disponível no app.`, url: "/" });
     return { ok: true, restante, novoQrCriado: !ativo };
   } catch (e) {
     console.error("Pix restante", id, e);
+    if (banco?.recibo || (recibo && recibo !== "reaberto")) await avisar({ type:"driver_alert", driver_id:id, receipt_id:banco?.recibo || recibo, title:"Pagamento confirmado", body:"Recebemos o pagamento. Confira o saldo com a locadora.", url:"/?aba=pagamento" });
     await avisar({ type: "master_alert", title: `${nome}: erro ao atualizar Pix`, body: `Confira o saldo e gere manualmente o Pix do restante${restante ? " de " + brl(restante) : ""}. Os pagamentos foram mantidos.`, url: "/" });
     return { ok: false, restante };
   } finally {
@@ -432,12 +416,12 @@ async function ehMaster(req: Request) {
 async function pixParcialMotorista(req: Request, body: Extra) {
   const d = await usuarioAuth(req);
   if (!d || d.role !== "driver") return json({ ok: false, error: "Acesso apenas para o motorista." }, 403);
-  if (d.pix_extra?.sem_cobranca || d.pix_extra?.contrato_encerrado) return json({ ok: false, error: "Contrato encerrado ou sem cobrança ativa." });
+  if (d.deleted_at || d.pix_extra?.muse_demonstracao || d.pix_extra?.sem_cobranca || d.pix_extra?.contrato_encerrado) return json({ ok: false, error: "Contrato encerrado ou sem cobrança ativa." });
 
   const valor = r2(Number(body.valor));
   if (!Number.isFinite(valor) || valor < 1) return json({ ok: false, error: "Informe um valor válido de pelo menos R$ 1,00." });
 
-  const { restanteTotal, curCharge, jaPagouParte, temAtraso } = await saldoAbertoMotorista(d);
+  const { restanteTotal, curCharge, jaPagouParte, temAtraso, multaTotal } = await saldoAbertoMotorista(d);
   if (!(restanteTotal > 0.005)) return json({ ok: false, error: "Não há saldo em aberto para pagar." });
   if (valor > restanteTotal + 0.005) return json({ ok: false, error: `O valor não pode ser maior que o saldo em aberto (${brl(restanteTotal)}).` });
 
@@ -470,6 +454,7 @@ async function pixParcialMotorista(req: Request, body: Extra) {
   const asx: Extra = ex.asaas || {};
   ex.asaas = { ...asx, qr: qr.id, qrs: [qr.id, ...(asx.qrs || [])].slice(0, 12), criada_em: new Date().toISOString() };
   delete ex.parcial_pendente;
+  if (ex.atraso_qr?.multa > 0 || (pagandoRestanteTotal && multaTotal > 0)) ex.multa_apurada_em = d.pix_sent_at;
   delete ex.atraso_qr;
   if (pagandoRestanteTotal) {
     ex.asaas.qr_restante = qr.id;
@@ -514,10 +499,15 @@ async function autorizarParcial(req: Request, body: Extra) {
   }
 
   const valor = r2(Number(pend.valor));
+  const saldo = await saldoAbertoMotorista(d);
+  if (d.deleted_at || ex.contrato_encerrado || ex.sem_cobranca || (pend.charge_sent_at || null) !== (d.pix_sent_at || null)
+      || valor >= saldo.restanteTotal || Number(pend.restante) !== saldo.restanteTotal || saldo.temAtraso)
+    return json({ ok: false, error: "O prazo ou saldo mudou. Peça ao motorista que gere outro Pix." });
   const { qr, qrPath } = await criarQrAsaasEUpload(d, valor, `MOTORA ${String(d.name).split(/\s+/)[0]} aut`);
   const asx: Extra = ex.asaas || {};
   ex.asaas = { ...asx, qr: qr.id, qrs: [qr.id, ...(asx.qrs || [])].slice(0, 12), criada_em: new Date().toISOString() };
   delete ex.parcial_pendente;
+  delete ex.atraso_qr;
   ex.parcial = { valor, qr: qr.id, criada_em: new Date().toISOString(), autorizado_em: new Date().toISOString() };
   await salvarQrParcialNoPerfil(d.id, qr, qrPath, valor, ex);
   await avisar({
@@ -579,6 +569,9 @@ Deno.serve(async (req) => {
     }
     if (body.acao === "preparar" && (doBanco || await ehMaster(req))) {
       try { return json(await preparar()); } catch (e) { return json({ ok: false, error: String((e as Error).message || e) }); }
+    }
+    if (body.acao === "regenerar_saldo" && body.driver_id && await ehMaster(req)) {
+      return json(await atualizarPixRestante(body.driver_id, "reaberto"));
     }
     if (body.acao === "atualizar_atraso" && (doBanco || await ehMaster(req))) {
       try {

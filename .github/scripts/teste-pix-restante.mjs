@@ -132,7 +132,9 @@ const banco = {
     rpc(nome, p) {
         if (nome !== 'registrar_pix_asaas') return admin.rpc(nome, p);
         db.receipts.push({ id: 'asaas' + recebido, confirmed_at: venc, created_at: venc, ai_result: p.p_result });
-        db.pix_history.push(...p.p_encargos);
+        assert.deepEqual(p.p_encargos, []);
+        // O gatilho SQL fixa estes encargos uma única vez.
+        if (db.pix_history.length === 1) db.pix_history.push({ amount:60.40, multa_fixa:60, juros_fixos:0.40, juros_ate:'2026-12-16', encargo_de:h.id, description:'Encargos [atraso:'+h.id+']' });
         return { data: true };
     }
 };
@@ -142,7 +144,7 @@ const webhook = Function('admin', 'getAtrasoConfig', 'avisar', 'criarQrAsaasEUpl
     (_, valor) => ({ qr: { id: 'saldo' + valor, payload: 'pix' + valor } }), relogio,
     () => ({ billingType: 'PIX', status: 'RECEIVED', value: recebido, paymentDate: '2026-12-16' }), () => d);
 assert.equal((await webhook({ id: 'pix1', pixQrCodeId: d.pix_extra.asaas.qr })).restante, 660.40);
-assert.equal(db.pix_history.length, 1);
+assert.equal(db.pix_history.length, 2);
 recebido = 660.40;
 assert.equal((await webhook({ id: 'pix2', pixQrCodeId: d.pix_extra.asaas.qr })).restante, 0);
 assert.equal(db.pix_history[1].amount, 60.40);

@@ -3935,7 +3935,7 @@
             const alDrv = allocatePix(driver.id);
             const atrDrv = calcAtrasoMotorista(driver.id);
             const restanteBase = Math.round(alDrv.charges.reduce((t, c) => t + (c.remaining > 0.005 ? c.remaining : 0), 0) * 100) / 100;
-            const restanteTotal = Math.round((restanteBase + atrDrv.encargos) * 100) / 100;
+            const restanteTotal = atrDrv.abertoTotal;
             // Pix já quitado por um pagamento anterior (ex.: pagou duas cobranças num Pix só)
             const curCharge = driver.pix_sent_at ? alDrv.charges.find(c => c.h.sent_at && Math.abs(new Date(c.h.sent_at) - new Date(driver.pix_sent_at)) < 2000) : null;
             const curPaid = curCharge ? curCharge.paidBy.reduce((t, p) => t + Number(p.amt || 0), 0) : 0;
@@ -3944,7 +3944,8 @@
             const paidEarlier = !lastWeekRec && !!curCharge && curCharge.remaining <= 0.005 && curCharge.paidBy.length > 0;
             const paidThisPix = paidEarlier || (!!lastWeekRec && !lastWeekRec.rejected_at);
             const exDrv = driver.pix_extra || {};
-            const parcial = exDrv.parcial && Number(exDrv.parcial.valor) > 0 ? exDrv.parcial : null;
+            const pagoDepoisDoQr = alDrv.pays.some(p => p.val > 0 && Date.parse(p.r.confirmed_at || p.r.created_at) > Date.parse(exDrv.asaas?.criada_em || driver.pix_sent_at));
+            const parcial = !pagoDepoisDoQr && exDrv.parcial && Number(exDrv.parcial.valor) > 0 && Number(exDrv.parcial.valor) <= restanteTotal ? exDrv.parcial : null;
             const vencido = alDrv.charges.some(c => c.remaining > 0.005 && c.h.due_at && Date.now() > Date.parse(c.h.due_at))
                 || (!!driver.pix_due_at && Date.now() > Date.parse(driver.pix_due_at));
             const pendParcial = !vencido && exDrv.parcial_pendente && Number(exDrv.parcial_pendente.valor) > 0 ? exDrv.parcial_pendente : null;
@@ -4012,7 +4013,7 @@
 
             // Comprovante correto (IA conferiu ou o master confirmou): a chave Pix só some se o valor da semana foi 100% quitado
             const chargeQuitada = curCharge ? curCharge.remaining <= 0.005 : (!!lastWeekRec && (lastWeekRec.confirmed_at || lastWeekRec.ai_status === 'ok' || lastWeekRec.ai_status === 'confere'));
-            const receiptOk = !qrRestante && (paidEarlier || (paidThisPix && chargeQuitada && !hasPendingRec));
+            const receiptOk = !hasOpenDebt && !qrRestante && (paidEarlier || (paidThisPix && chargeQuitada && !hasPendingRec));
             // Só aparecem as formas de pagamento que o dono preencheu; todas somem no prazo (segunda 23:59)
             const pkInfo = parsePixKey(driver.pix_link);
             const hasQr = !!driver.pix_qr_path || (!!driver.pix_code && pixValid(driver.pix_code));
@@ -4021,7 +4022,7 @@
             const expired = !!driver.pix_due_at && Date.now() > new Date(driver.pix_due_at).getTime();
             const atrasoQrHoje = !!(exDrv.atraso_qr && exDrv.atraso_qr.data === todayISO() && Math.abs(Number(exDrv.atraso_qr.total || 0) - deveExibirSaldo) <= 0.05);
             const noMethod = !hasQr && !hasCode && !hasKey;
-            const qrAntigo = curPaid > 0 && restanteTotal > 0 && !parcial && !qrRestante && Number(driver.pix_amount) > restanteTotal;
+            const qrAntigo = restanteTotal > 0 && !parcial && !qrRestante && (pagoDepoisDoQr || (curPaid > 0 && Number(driver.pix_amount) !== restanteTotal));
             const hidePay = qrAntigo || !!receiptOk || (expired && !parcial && !atrasoQrHoje && !qrRestante) || noMethod;
             document.getElementById('drvPixKey').classList.toggle('hidden', hidePay);
             document.getElementById('drvPixDone').classList.toggle('hidden', !hidePay);
@@ -4043,7 +4044,7 @@
                 pNotice.className = 'hidden'; pNotice.innerHTML = '';
             }
             const podeParcial = restanteTotal >= 1 && !exDrv.sem_cobranca && !exDrv.contrato_encerrado;
-            const ajuda = vencido ? 'O Pix sai na hora, sem autorização. Os encargos de atraso continuam sobre o saldo em aberto.'
+            const ajuda = vencido ? 'O Pix sai na hora, sem autorização. A multa é cobrada uma única vez. Os próximos juros incidem sobre o principal que faltar.'
                 : pendParcial ? 'Um novo pedido substitui o anterior.'
                 : curPaid > 0 || weekRecs.some(r => !r.rejected_at) ? 'Para pagar menos que o saldo, aguarde a autorização da locadora.'
                 : 'Você pode pagar uma parte ou o saldo inteiro.';
@@ -4276,29 +4277,17 @@
         async function confirmReceipt(id, btn) {
             const r = state.receipts.find(x => x.id === id) || {};
             const d = allDrv().find(x => x.id === r.driver_id);
-            const valor = r.ai_result && r.ai_result.valor != null ? fmtMoney(r.ai_result.valor) : '';
+            const informado = receiptValue(r);
+            const pago = informado > 0 ? informado : parseMoney(await uiPrompt('Informe o valor recebido em reais.', '') || '');
+            if (!(pago > 0)) return;
+            const valor = fmtMoney(pago);
             const quem = d ? d.name.split(' ')[0] : 'o motorista';
-            if (!await uiConfirm('Isso encerra a cobrança e avisa ' + quem + ' que o pagamento foi recebido.' + (r.rejected_at ? '\n\nEste comprovante tinha sido recusado.' : ''),
+            if (!await uiConfirm('Isso abate o valor recebido e avisa ' + quem + ' que o pagamento foi recebido.' + (r.rejected_at ? '\n\nEste comprovante tinha sido recusado.' : ''),
                 { titulo: valor ? `Confirmar ${valor} de ${quem}?` : `Confirmar o Pix de ${quem}?`, sim: 'Confirmar Pix' })) return;
             return receiptAction(btn, async () => {
-                const paidVal = receiptValue(r);
-                const atr = d ? calcAtrasoMotorista(d.id, r.created_at ? new Date(r.created_at).getTime() : Date.now()) : null;
-                if (!DEMO && d && atr && atr.encargos > 0.005 && paidVal != null) {
-                    const mPct = atr.cfg.multa_pct ?? 10, jPct = atr.cfg.juros_mes_pct ?? 2;
-                    for (const oc of atr.itens) {
-                        if (paidVal + 0.005 < oc.acumulado) break;
-                        const feeSentAt = new Date(Math.min(Date.now() - 3000, new Date(oc.sent_at).getTime() + 5000)).toISOString();
-                        const partes = [];
-                        if (oc.multa > 0.005) partes.push(`Multa (${mPct}%): ${fmtMoney(oc.multa)}`);
-                        if (oc.juros > 0.005) partes.push(`Juros (${jPct}% a.m. · ${oc.dias} dia${oc.dias > 1 ? 's' : ''}): ${fmtMoney(oc.juros)}`);
-                        await sb.from('pix_history').insert({
-                            driver_id: d.id, vehicle_id: d.vehicle_id || null,
-                            sent_at: feeSentAt, due_at: oc.due_at, amount: oc.encargos,
-                            description: `${partes.join(' + ')} [atraso:${oc.id}]`,
-                        });
-                    }
-                }
-                const { error } = await sb.rpc('master_confirm_receipt', { p_receipt: id });
+                const { error } = informado > 0
+                    ? await sb.rpc('master_confirm_receipt', { p_receipt: id })
+                    : await sb.rpc('master_confirmar_com_valor', { p_receipt: id, p_valor: pago });
                 if (error) throw error;
                 showToast('Pix confirmado! O motorista foi avisado.');
             }).then(() => { if (state.receipts.some(x => x.id === id && x.confirmed_at)) openRecibo(id); });
@@ -4460,7 +4449,7 @@
             const passados = Math.max(0, Math.floor((hojeMs - baseMs) / 86400000));
             const faltam = Math.max(0, 30 - passados);
             const pagoEm = enc.caucao_pago_em ? String(enc.caucao_pago_em).slice(0, 10) : null;
-            const cauPago = Number(enc.caucao_pago) > 0 ? Number(enc.caucao_pago) : (d ? (cauStatus(d, state.pixHistory)?.pago || 0) : 0);
+            const cauPago = enc.caucao_pago != null ? Number(enc.caucao_pago) : (d ? (cauStatus(d, state.pixHistory)?.pago || 0) : 0);
             const descList = Array.isArray(enc.descontos_caucao) ? enc.descontos_caucao : [];
             const descTotal = Math.round(descList.reduce((s, it) => s + Number(it.valor || 0), 0) * 100) / 100;
             const cauLiquida = Math.max(0, Math.round((cauPago - descTotal) * 100) / 100);
@@ -5904,8 +5893,15 @@
             });
             const ref = nowMs != null ? Number(nowMs) : Date.now();
             const venc = al.charges.filter(c => c.remaining > 0.005 && c.h.due_at && new Date(c.h.due_at).getTime() < ref);
-            const principal = r2(venc.reduce((t, c) => t + c.remaining, 0));
+            const principal = r2(venc.filter(c => !c.h.encargo_de).reduce((t, c) => t + c.remaining, 0));
             let multa = 0, juros = 0, diasMax = 0;
+            const ate = new Map();
+            for (const c of al.charges.filter(c => c.h.encargo_de)) {
+                ate.set(c.h.encargo_de, c.h.juros_ate);
+                const j = Math.min(c.remaining, Number(c.h.juros_fixos || 0));
+                juros = r2(juros + j);
+                multa = r2(multa + c.remaining - j);
+            }
             const itens = [];
             let acumulado = 0;
             al.charges.forEach(c => {
@@ -5913,6 +5909,14 @@
                 acumulado = r2(acumulado + c.remaining);
                 if (!c.h.due_at || Date.parse(c.h.due_at) >= ref || ehLinhaEncargo(c.h.description)) return;
                 const enc = calcEncargosAtraso(c.remaining, c.h.due_at, ref, { ...cfg, sem_multa: multaTags.has(String(c.h.id)) });
+                const ultimo = ate.get(c.h.id);
+                if (ultimo && enc.dias > 0) {
+                    const dias = Math.max(0, Math.round((Date.parse(atrasoDataBR(ref)) - Date.parse(ultimo)) / 86400000));
+                    enc.juros = r2(c.remaining * (Number(cfg.juros_mes_pct ?? 2) / 100 / 30) * Math.min(dias, enc.dias));
+                    enc.encargos = r2(enc.multa + enc.juros);
+                    enc.total = r2(c.remaining + enc.encargos);
+                }
+                diasMax = Math.max(diasMax, enc.dias);
                 if (enc.encargos > 0.005) {
                     multa = r2(multa + enc.multa);
                     juros = r2(juros + enc.juros);
@@ -5922,7 +5926,7 @@
             });
             const encargos = r2(multa + juros);
             const total = r2(principal + encargos);
-            const abertoTotal = r2(al.charges.reduce((t, c) => t + (c.remaining > 0.005 ? c.remaining : 0), 0) + encargos);
+            const abertoTotal = r2(al.charges.filter(c => !c.h.encargo_de).reduce((t, c) => t + (c.remaining > 0.005 ? c.remaining : 0), 0) + encargos);
             const datas = venc.map(c => new Date(c.h.due_at).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }));
             return { principal, multa, juros, encargos, total, abertoTotal, diasMax, datas, itens, cfg };
         }
@@ -6045,6 +6049,7 @@
             const texto = `Conecte seu Muse ao MOTORA para consultar apenas a sua locação.
 Peça ao Muse para conectar o serviço Motora em https://epswrtcwszhbapaxdpzz.supabase.co/functions/v1/motora-api-motorista
 Use GET com ?acao=resumo, pix_atual, lembretes ou historico. Configure a chave no cabeçalho x-api-key pela tela segura de conexão. Nunca envie a chave na conversa.
+Ao pedir o Pix da semana, consulte ?acao=pix_atual. Mostre a imagem de qr_code_imagem, o valor e o vencimento juntos na primeira mensagem. Em outra mensagem, envie apenas o código copia_e_cola, sem texto adicional. Consulte de novo se o link expirou. Se não houver Pix ou for demonstração, informe isso e não envie um código.
 Pergunte “Qual meu Pix dessa semana?”, “Já caiu meu pagamento?” ou “Me avisa quando vencer ou entrar Pix novo”. Para avisos, peça consultas periódicas a ?acao=lembretes.`;
             try {
                 await navigator.clipboard.writeText(instrucoes ? texto + (chave ? '\n\nChave individual para colar somente na tela segura de conexão:\n' + chave : '') : chave);
@@ -6079,7 +6084,7 @@ Pergunte “Qual meu Pix dessa semana?”, “Já caiu meu pagamento?” ou “M
                     const sit = h.paid_at ? (new Date(h.paid_at) <= new Date(h.due_at) ? '<span class="text-emerald-600">Em dia</span>' : '<span class="text-amber-600">Pago com atraso</span>') : (new Date() > new Date(h.due_at) ? '<span class="text-red-500">Em atraso</span>' : '<span class="text-gray-400">Aguardando</span>');
                     return `<tr class="border-t border-gray-100 dark:border-gray-700"><td class="py-1 pr-2">${fmtDate(h.sent_at)}</td><td class="pr-2">${fmtDate(h.due_at)}</td><td class="pr-2">${h.amount != null ? fmtMoney(h.amount) : '-'}${h.description ? `<div class="text-[11px] text-gray-400 whitespace-pre-line">${esc(h.description)}</div>` : ''}</td><td class="pr-2">${h.paid_at ? fmtDate(h.paid_at) : '-'}</td><td>${sit}</td></tr>`;
                 }).join('')}</tbody></table></div>
-                <p class="mt-2 font-semibold">Total recebido: ${fmtMoney(hist.filter(h => h.paid_at).reduce((a, h) => a + Number(h.amount || 0), 0))}</p>` : '<p class="italic text-gray-400">Nenhum Pix enviado ainda.</p>';
+                <p class="mt-2 font-semibold">Total recebido: ${fmtMoney(allocatePix(d.id).pays.reduce((a,p) => a + p.val, 0))}</p>` : '<p class="italic text-gray-400">Nenhum Pix enviado ainda.</p>';
             document.getElementById('modalDriverFile').classList.remove('hidden');
             rotularTabelas(document.getElementById('dfHistory'));
             loadConfigStatus().catch(() => {});
@@ -6270,7 +6275,7 @@ Pergunte “Qual meu Pix dessa semana?”, “Já caiu meu pagamento?” ou “M
 
         function collectRentFinData(r, fDrv, fVeh) {
             const vehOf = id => (allDrv().find(d => d.id === id) || {}).vehicle_id;
-            const baseDrivers = allDrv().filter(d => (!fDrv || d.id === fDrv) && (d.role === 'driver' || state.pixHistory.some(h => h.driver_id === d.id) || state.receipts.some(rc => rc.driver_id === d.id) || cauEntradaItem(d) || cauPagoDespesaItem(d)));
+            const baseDrivers = allDrv().filter(d => !d.pix_extra?.muse_demonstracao && (!fDrv || d.id === fDrv) && (d.role === 'driver' || state.pixHistory.some(h => h.driver_id === d.id) || state.receipts.some(rc => rc.driver_id === d.id) || cauEntradaItem(d) || cauPagoDespesaItem(d)));
             // Recebido = pagamentos por Pix no período + entrada da caução; Despesas = despesas dos veículos + caução devolvida ao motorista.
             // Em aberto = o que falta das cobranças. Cada lançamento preserva o vehicle_id correspondente mesmo após desvincular o carro.
             const allPaid = [], allOpen = [], cauExps = [];
@@ -6291,15 +6296,18 @@ Pergunte “Qual meu Pix dessa semana?”, “Já caiu meu pagamento?” ou “M
                     }
                 });
                 const ce = cauEntradaItem(d, al);
-                if (ce && inRange(ce.day, r)) allPaid.push({ driver_id: d.id, vehicle_id: ce.vehicle_id, amount: ce.amount, day: ce.day, desc: ce.desc });
+                if (ce && inRange(ce.day, r)) allPaid.push({ driver_id: d.id, vehicle_id: ce.vehicle_id, entradaCau: true, amount: ce.amount, day: ce.day, desc: ce.desc });
                 const cp = cauPagoDespesaItem(d, state.pixHistory, al);
                 if (cp && inRange(dayBR(cp.expense_date), r) && (!fVeh || cp.vehicle_id === fVeh)) cauExps.push(cp);
+                const adicionais = calcAtrasoMotorista(d.id).itens;
                 al.charges.forEach(c => {
+                    if (!inRange(dayBR(c.h.due_at || c.h.sent_at), r)) return;
+                    const adicional = adicionais.find(i => i.id === c.h.id)?.encargos || 0;
                     if (c.remaining > 0.005) allOpen.push({
                         driver_id: d.id,
                         vehicle_id: chargeVehicleId(c, d.id),
-                        amount: c.remaining,
-                        origAmount: Number(c.h.amount || 0),
+                        amount: c.remaining + adicional,
+                        origAmount: Number(c.h.amount || 0) + adicional,
                         paidAmount: c.paid,
                         sent_at: c.h.sent_at || c.h.created_at || '',
                         due_at: c.h.due_at || '',
@@ -6310,7 +6318,7 @@ Pergunte “Qual meu Pix dessa semana?”, “Já caiu meu pagamento?” ou “M
             const paid = fVeh ? allPaid.filter(h => h.vehicle_id === fVeh) : allPaid;
             const open = fVeh ? allOpen.filter(h => h.vehicle_id === fVeh) : allOpen;
             const vehFilterSet = fVeh ? [fVeh] : (fDrv ? [...new Set(paid.concat(open).map(x => x.vehicle_id).concat(vehOf(fDrv)).filter(Boolean))] : null);
-            const exps = state.expenses.filter(x => inRange(dayBR(x.expense_date), r) && (!vehFilterSet || (vehFilterSet.length && vehFilterSet.includes(x.vehicle_id)))).concat(cauExps);
+            const exps = state.expenses.filter(x => !fDrv && inRange(dayBR(x.expense_date), r) && (!vehFilterSet || (vehFilterSet.length && vehFilterSet.includes(x.vehicle_id)))).concat(cauExps);
             const sum = (list, f) => list.reduce((a, x) => a + Number(f(x) || 0), 0);
             return {
                 baseDrivers, vehFilterSet, paid, open, exps,
@@ -6422,7 +6430,7 @@ Pergunte “Qual meu Pix dessa semana?”, “Já caiu meu pagamento?” ou “M
             const linhas = r.linhas.map(l => {
                 const sem = Number(l.v.rent_amount || 0), diaria = sem / 7;
                 const hist = (state.pixHistory || []).filter(h => h.vehicle_id === l.v.id && h.due_at && isoSP(h.due_at) >= r.ini && isoSP(h.due_at) <= r.fimMes);
-                const cobrado = hist.reduce((t, h) => t + Number(h.amount || 0), 0), pago = hist.filter(h => h.paid_at).reduce((t, h) => t + Number(h.amount || 0), 0);
+                const cobrado = hist.reduce((t, h) => t + Number(h.amount || 0), 0), pago = [...new Set(hist.map(h => h.driver_id))].flatMap(allocateId => allocatePix(allocateId).charges).filter(c => hist.includes(c.h)).reduce((t,c) => t+c.paid,0);
                 return { ...l, sem, diaria, previsto: diaria * l.proj, cheio: diaria * r.diasMes, cobrado, pago };
             });
             const soma = k => linhas.reduce((t, l) => t + l[k], 0);
@@ -6520,8 +6528,8 @@ Pergunte “Qual meu Pix dessa semana?”, “Já caiu meu pagamento?” ou “M
             document.getElementById('finCards').innerHTML =
                 finCardBtn('paid', 'Recebido', received, 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200', 'fa-arrow-down') +
                 finCardBtn('spent', 'Despesas', spent, 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 text-red-900 dark:text-red-200', 'fa-arrow-up') +
-                finCardBtn('profit', balance >= 0 ? 'Lucro' : 'Prejuízo', Math.abs(balance), balance >= 0 ? 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200' : 'bg-red-100 dark:bg-red-900/40 border-red-300 dark:border-red-700 text-red-900 dark:text-red-200', 'fa-scale-balanced') +
-                finCardBtn('open', 'Em aberto (a receber)', pending, 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200', 'fa-hourglass-half');
+                finCardBtn('profit', fDrv ? 'Saldo sem despesas gerais' : balance >= 0 ? 'Lucro' : 'Prejuízo', Math.abs(balance), balance >= 0 ? 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200' : 'bg-red-100 dark:bg-red-900/40 border-red-300 dark:border-red-700 text-red-900 dark:text-red-200', 'fa-scale-balanced') +
+                finCardBtn('open', 'Em aberto por vencimento', pending, 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200', 'fa-hourglass-half');
 
             const row = cells => `<tr class="border-t border-gray-100 dark:border-gray-700">${cells.map((c, i) => `<td class="py-1.5 ${i ? 'text-right pl-2 whitespace-nowrap' : 'pr-2'}">${c}</td>`).join('')}</tr>`;
             const table = (head, rows) => rows.length ? `<div class="overflow-x-auto"><table class="w-full text-left text-xs">
@@ -6549,7 +6557,7 @@ Pergunte “Qual meu Pix dessa semana?”, “Já caiu meu pagamento?” ou “M
             const periodSel = document.getElementById('finPeriod');
             const periodLabel = (periodSel.options[periodSel.selectedIndex] || {}).text || '';
             const fltParts = [];
-            if (fDrv) fltParts.push(dName(fDrv));
+            if (fDrv) fltParts.push(dName(fDrv), 'Sem despesas gerais do veículo');
             if (fVeh) fltParts.push(vName(fVeh));
             finCardSnap.rent = {
                 periodLabel,
@@ -6562,7 +6570,7 @@ Pergunte “Qual meu Pix dessa semana?”, “Já caiu meu pagamento?” ou “M
                 tabelas: [
                     { titulo: 'Por veículo', head: ['Veículo', 'Recebido', 'Despesas', 'Saldo'], rows: vData.map(x => [`${x.v.model} (${x.v.plate})${x.v.deleted_at ? ' – excluído' : ''}`, fmtMoney(x.rec), fmtMoney(x.sp), fmtMoney(x.rec - x.sp)]) },
                     { titulo: 'Por motorista', head: ['Motorista', 'Recebido', 'Em aberto'], rows: dData.map(x => [x.d.name, fmtMoney(x.rec), fmtMoney(x.pen)]) },
-                    { titulo: 'Pagamentos recebidos', head: ['Data', 'Motorista', 'Valor'], rows: paid.slice().sort((a, b) => String(a.day).localeCompare(String(b.day))).map(h => [fmtDate(h.day), dName(h.driver_id) + (h.desc && h.desc.toLowerCase().includes('caução') ? ` (${h.desc})` : ''), fmtMoney(h.amount)]) },
+                    { titulo: 'Pagamentos recebidos', head: ['Data', 'Motorista', 'Valor'], rows: paid.slice().sort((a, b) => String(a.day).localeCompare(String(b.day))).map(h => [fmtDate(h.day), dName(h.driver_id) + (h.entradaCau === true ? ` (${h.desc})` : ''), fmtMoney(h.amount)]) },
                     { titulo: 'Despesas dos veículos', head: ['Data', 'Veículo / tipo', 'Valor'], rows: exps.slice().sort((a, b) => String(a.expense_date).localeCompare(String(b.expense_date))).map(x => [fmtDate(x.expense_date), `${vName(x.vehicle_id)} · ${expTypeName(x)}${x.description ? ' · ' + x.description : ''}`, fmtMoney(x.amount)]) },
                 ],
             };
@@ -6803,15 +6811,16 @@ Pergunte “Qual meu Pix dessa semana?”, “Já caiu meu pagamento?” ou “M
                 if (r[1]) eq = eq.lt('expense_date', r[1]);
                 if (fExp) eq = eq.eq('category', fExp);
                 const [eg, ee] = await Promise.all([q, eq]);
-                appEarn = (!eg.error && eg.data) || [];
-                appExps = (!ee.error && ee.data) || [];
+                if (eg.error || ee.error) { showToast('Não foi possível carregar o extrato completo.', 'error'); return; }
+                appEarn = eg.data || [];
+                appExps = fApp || fAV ? [] : ee.data || [];
             }
 
             const dName = id => (allDrv().find(d => d.id === id) || {}).name || 'Motorista';
             const vName = id => { const v = allVeh().find(x => x.id === id); return v ? `${v.model} (${v.plate})` : ''; };
             const rows = [];
             rentData.paid.forEach(h => {
-                const isCau = h.desc && h.desc.toLowerCase().includes('caução');
+                const isCau = h.entradaCau === true;
                 const vn = vName(h.vehicle_id);
                 rows.push({
                     day: String(h.day || ''),
@@ -6839,7 +6848,7 @@ Pergunte “Qual meu Pix dessa semana?”, “Já caiu meu pagamento?” ou “M
                 });
             });
             appEarn.forEach(x => {
-                const vn = vName(x.vehicle_id || (state.profile && state.profile.vehicle_id));
+                const vn = vName(x.vehicle_id);
                 rows.push({
                     day: String(x.earning_date || ''),
                     source: 'app',
@@ -8368,7 +8377,7 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
 
         function allocatePix(driverId) {
             const charges = state.pixHistory.filter(h => h.driver_id === driverId && h.amount != null)
-                .sort((p, q) => new Date(p.sent_at) - new Date(q.sent_at)).map(h => ({ h, remaining: Number(h.amount), paidBy: [] }));
+                .sort((p, q) => new Date(p.sent_at) - new Date(q.sent_at)).map(h => ({ h, remaining: Number(h.amount), paid: 0, paidBy: [] }));
             const transacoes = new Set();
             const pays = state.receipts.filter(r => r.driver_id === driverId && !r.rejected_at && (r.confirmed_at || r.ai_status === 'ok'))
                 .filter(r => {
@@ -8381,12 +8390,16 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
                 .sort((p, q) => new Date(p.created_at) - new Date(q.created_at)).map(r => ({ r, val: receiptValue(r), alloc: [], left: 0 }));
             pays.forEach(p => {
                 let v = p.val;
-                if (v == null) { const c = charges.find(c => c.remaining > 0.005); v = c ? c.remaining : 0; p.val = v; }
+                if (v == null && p.r.id && p.r.confirmed_at) v = charges.filter(c => c.h.receipt_id === p.r.id && c.h.paid_at).reduce((a,c) => a + Number(c.h.amount), 0);
+                p.val = v > 0 ? v : 0;
+                if (!p.val) return;
                 for (const c of charges) {
                     if (v <= 0.005) break;
                     if (c.remaining <= 0.005) continue;
                     const amt = Math.min(v, c.remaining);
-                    c.remaining -= amt; v -= amt;
+                    c.remaining = Math.round((c.remaining - amt)*100)/100;
+                    c.paid = Math.round((c.paid + amt)*100)/100;
+                    v = Math.round((v - amt)*100)/100;
                     c.paidBy.push({ r: p.r, amt }); p.alloc.push({ c, amt });
                 }
                 p.left = v;
@@ -8671,7 +8684,7 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
         // Resumo no topo do painel do dono (cada quadrinho é um atalho)
         function renderMasterResumo() {
             const box = document.getElementById('masterResumo'); if (!box) return;
-            const atraso = state.drivers.filter(d => d.payment_status === 'Em atraso').length;
+            const atraso = state.drivers.filter(d => !d.pix_extra?.muse_demonstracao && d.payment_status === 'Em atraso').length;
             const zap = iaRows.filter(r => r.status === 'pendente' || r.status === 'aprovar').length;
             const item = (n, txt, tipo, icone, acao) => `<button type="button" onclick="${acao}" class="kpi ${tipo}"><i class="fa-solid ${icone}"></i><span><b>${n}</b><small>${txt}</small></span></button>`;
             renderProxCobrancas();
@@ -8690,7 +8703,7 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
             if (s) s.textContent = (hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite') + (nome ? ', ' + nome : '');
             if (dt) { const t = agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }); dt.textContent = t.charAt(0).toUpperCase() + t.slice(1); }
             if (!sit) return;
-            const ativos = state.drivers.filter(d => !(d.pix_extra && d.pix_extra.sem_cobranca));
+            const ativos = state.drivers.filter(d => !d.pix_extra?.muse_demonstracao && !(d.pix_extra && d.pix_extra.sem_cobranca));
             const late = ativos.filter(d => d.payment_status === 'Em atraso').length, emDia = ativos.length - late;
             const aguardando = state.receipts.filter(r => !r.confirmed_at && !r.rejected_at && r.ai_status !== 'ok').length;
             const hoje = new Date().toLocaleDateString('sv-SE');
@@ -9091,9 +9104,18 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
             }, 80);
         }
         // EDITAR PIX JÁ ENVIADO (a data de pagamento continua a mesma)
-        function openEditPix(id) {
+        async function openEditPix(id) {
             const d = state.drivers.find(x => x.id === id);
             if (!d) return;
+            const ex = d.pix_extra || {};
+            if (!DEMO && (ex.parcial || ex.atraso_qr || (ex.asaas?.qr && ex.asaas.qr_restante === ex.asaas.qr) ||
+                allocatePix(id).charges.some(c => c.paid && c.remaining && !c.h.encargo_de))) {
+                if (!await uiConfirm('Manter a cobrança original e atualizar o Pix para o saldo em aberto?')) return;
+                const { data, error } = await sb.functions.invoke('motora-asaas', { body: { acao: 'regenerar_saldo', driver_id: id } });
+                if (error || !data?.ok) return showToast('Falha ao atualizar o Pix. Confira o saldo.', 'error');
+                await loadAndRender({ silent: false });
+                return showToast('Saldo atualizado.');
+            }
             openNewPix(id);
             document.getElementById('newPixMode').value = 'edit'; document.getElementById('newPixAjBox').classList.add('hidden');
             document.getElementById('newPixTitle').innerText = 'Editar Pix enviado';
@@ -10161,7 +10183,9 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
             if (r[0]) eq = eq.gte('expense_date', r[0]);
             if (r[1]) eq = eq.lt('expense_date', r[1]);
             if (fExp) eq = eq.eq('category', fExp);
-            const [{ data, error }, ex] = await Promise.all([q, eq]);
+            const [{ data, error: erroGanho }, ex] = await Promise.all([q, eq]);
+            const error = erroGanho || ex.error;
+            if (error) { lastFinData = null; finCardSnap.app = null; }
             if (error) { list.innerHTML = `<p class="text-xs text-red-500">${esc(friendlyError(error))}</p>`; tot.innerHTML = ''; return; }
             const total = data.reduce((a, x) => a + Number(x.amount || 0), 0);
             const by = {}; data.forEach(x => by[x.app] = (by[x.app] || 0) + Number(x.amount || 0));
@@ -10170,7 +10194,7 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
             const allTypes = [...new Set([...APP_EXP_DEFAULT, ...appExpCustomTypes(), ...(ex.data || []).map(x => x.category)])];
             fe.innerHTML = '<option value="">Todos</option>' + allTypes.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
             fe.value = keepFe;
-            const exps = ex.error ? [] : ex.data;
+            const exps = fApp || fAV ? [] : ex.data;
             const spent = exps.reduce((a, x) => a + Number(x.amount || 0), 0);
             const byExp = {}; exps.forEach(x => byExp[x.category] = (byExp[x.category] || 0) + Number(x.amount || 0));
             const net = total - spent;
@@ -10178,12 +10202,12 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
             const periodLabel = (periodSel.options[periodSel.selectedIndex] || {}).text || '';
             const appFltParts = [fApp, fExp, fAV ? ((allVeh().find(v => v.id === fAV) || {}).model || '') : ''].filter(Boolean);
             finCardSnap.app = { periodLabel, fltLabel: appFltParts.join(' · '), data, exps, total, by, spent, byExp, net };
-            tot.innerHTML = `<div class="grid grid-cols-2 gap-2">` +
+            tot.innerHTML = (fApp || fAV ? '<p>Filtro por app ou veículo exclui despesas gerais.</p>' : '') + `<div class="grid grid-cols-2 gap-2">` +
                 finCardBtn('app_gains', 'Ganhos no período', total, 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200', 'fa-mobile-screen',
                     Object.keys(by).length ? `<p class="text-xs mt-1">${Object.entries(by).map(([k, v]) => `${esc(k)}: ${fmtMoney(v)}`).join(' · ')}</p>` : '') +
                 finCardBtn('app_spent', 'Despesas', spent, 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 text-red-900 dark:text-red-200', 'fa-gas-pump',
                     Object.keys(byExp).length ? `<p class="text-xs mt-1">${Object.entries(byExp).map(([k, v]) => `${esc(k)}: ${fmtMoney(v)}`).join(' · ')}</p>` : '') +
-                `</div>` + finCardBtn('app_net', net >= 0 ? 'Sobrou (ganhos − despesas)' : 'Faltou (despesas maiores)', Math.abs(net), (net >= 0 ? 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200' : 'bg-red-100 dark:bg-red-900/40 border-red-300 dark:border-red-700 text-red-900 dark:text-red-200') + ' mt-2', 'fa-scale-balanced');
+                `</div>` + finCardBtn('app_net', fApp || fAV ? 'Ganhos antes das despesas gerais' : net >= 0 ? 'Sobrou (ganhos − despesas)' : 'Faltou (despesas maiores)', Math.abs(net), (net >= 0 ? 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200' : 'bg-red-100 dark:bg-red-900/40 border-red-300 dark:border-red-700 text-red-900 dark:text-red-200') + ' mt-2', 'fa-scale-balanced');
             fillAppExpTypes(exps);
             if (!document.getElementById('appExpDate').value) document.getElementById('appExpDate').value = todayISO();
             const elist = document.getElementById('appExpList');
@@ -10191,7 +10215,7 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
                     <div class="text-xs text-gray-500 dark:text-gray-400">${fmtDate(x.expense_date)}</div></div>
                     <button onclick="deleteAppExpense('${x.id}', this)" class="text-xs text-red-500 px-2 py-1" title="Excluir"><i class="fa-solid fa-trash"></i></button></div>`).join('')}</div>` : '<p class="text-xs italic text-gray-400">Nenhuma despesa lançada neste período.</p>');
             lastFinData = {
-                titulo: 'Relatório de ganhos com aplicativo',
+                titulo: fApp || fAV ? 'Ganhos filtrados sem despesas gerais' : 'Relatório de ganhos com aplicativo',
                 cards: [['Ganhos', total], ['Despesas', spent], [net >= 0 ? 'Sobrou' : 'Faltou', Math.abs(net)]],
                 tabelas: [
                     { titulo: 'Ganhos por aplicativo', head: ['Aplicativo', 'Valor'], rows: Object.entries(by).map(([k, v]) => [k, fmtMoney(v)]) },

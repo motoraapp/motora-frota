@@ -46,7 +46,7 @@ const ehLinhaEncargo = (desc: unknown) => /^Multa\b/i.test(String(desc || "").tr
 export async function consultarSaldo(admin: SupabaseClient, d: Extra, cfg?: Extra) {
   const atrasoCfg = cfg || await carregarAtraso(admin);
   const [{ data: cobs, error: erroCob }, { data: recs, error: erroRec }] = await Promise.all([
-    admin.from("pix_history").select("id, amount, sent_at, due_at, description").eq("driver_id", d.id).order("sent_at"),
+    admin.from("pix_history").select("id, amount, sent_at, due_at, description, paid_at, receipt_id, encargo_de, multa_fixa, juros_fixos, juros_ate").eq("driver_id", d.id).order("sent_at"),
     admin.from("receipts").select("id,created_at,confirmed_at,rejected_at,ai_status,ai_result").eq("driver_id", d.id).order("created_at"),
   ]);
   if (erroCob || erroRec) throw erroCob || erroRec;
@@ -61,7 +61,11 @@ export function calcularSaldo(d: Extra, cobs: Extra[], recs: Extra[], atrasoCfg:
     if (r.rejected_at || (!r.confirmed_at && r.ai_status !== "ok")) continue;
     const tid = r.ai_result?.id_transacao;
     if (tid) { if (vistos.has(tid)) continue; vistos.add(tid); }
-    pays.push(r);
+    const informado = r.paid_amount ?? r.ai_result?.valor;
+    const legado = informado == null && r.id && r.confirmed_at
+      ? cobs.filter(h => h.receipt_id === r.id && h.paid_at).reduce((n,h) => n + Number(h.amount),0) : 0;
+    if (!(Number(informado ?? legado) > 0)) continue;
+    pays.push(legado ? { ...r, paid_amount: legado, valor_estimado: true } : r);
   }
   const multaJaLancada = new Set<string>();
   for (const h of cobs ?? []) {
@@ -73,7 +77,7 @@ export function calcularSaldo(d: Extra, cobs: Extra[], recs: Extra[], atrasoCfg:
     .map((h) => ({ h, remaining: Number(h.amount), paid: 0 }));
   for (const r of pays) {
     const lido = Number(r.paid_amount ?? r.ai_result?.valor);
-    let left = lido > 0 ? lido : (charges.find((c) => c.remaining > 0.005)?.remaining ?? 0);
+    let left = lido;
     for (const c of charges) {
       if (left <= 0.005) break;
       const take = Math.min(left, c.remaining);
@@ -85,19 +89,34 @@ export function calcularSaldo(d: Extra, cobs: Extra[], recs: Extra[], atrasoCfg:
   const curCharge = d.pix_sent_at
     ? charges.find((c) => c.h.sent_at && Math.abs(new Date(c.h.sent_at).getTime() - new Date(d.pix_sent_at).getTime()) < 2000) || null
     : null;
-  const principalTotal = r2(charges.reduce((t, c) => t + (c.remaining > 0.005 ? c.remaining : 0), 0));
+  const principalTotal = r2(charges.filter(c => !c.h.encargo_de).reduce((t, c) => t + (c.remaining > 0.005 ? c.remaining : 0), 0));
   let multaTotal = 0, jurosTotal = 0, diasMax = 0;
   const atrasoCharges: Extra[] = [];
+  const ate = new Map<string,string>();
+  for (const c of charges) {
+    if (!c.h.encargo_de) continue;
+    ate.set(c.h.encargo_de, c.h.juros_ate);
+    const j = Math.min(c.remaining, Number(c.h.juros_fixos || 0));
+    jurosTotal = r2(jurosTotal + j);
+    multaTotal = r2(multaTotal + c.remaining - j);
+  }
   let acumulado = 0;
   const agora = Date.now();
   for (const c of charges) {
     acumulado = r2(acumulado + Math.max(0, c.remaining));
     if (!(c.remaining > 0.005) || !c.h.due_at || ehLinhaEncargo(c.h.description)) continue;
     const enc = calcEncargosAtraso(c.remaining, c.h.due_at, agora, { ...atrasoCfg, sem_multa: multaJaLancada.has(String(c.h.id)) });
+    const ultimo = ate.get(c.h.id);
+    if (ultimo && enc.dias > 0) {
+      const dias = Math.max(0, Math.round((Date.parse(atrasoDataBR(agora)) - Date.parse(ultimo)) / 86400000));
+      enc.juros = r2(c.remaining * (Number(atrasoCfg.juros_mes_pct ?? 2) / 100 / 30) * Math.min(dias, enc.dias));
+      enc.encargos = r2(enc.multa + enc.juros);
+      enc.total = r2(c.remaining + enc.encargos);
+    }
+    diasMax = Math.max(diasMax, enc.dias);
     if (enc.encargos > 0.005) {
       multaTotal = r2(multaTotal + enc.multa);
       jurosTotal = r2(jurosTotal + enc.juros);
-      if (enc.dias > diasMax) diasMax = enc.dias;
       atrasoCharges.push({ acumulado, id: c.h.id, sent_at: c.h.sent_at, due_at: c.h.due_at, principal: c.remaining, ...enc });
     }
   }
@@ -112,5 +131,7 @@ export function calcularSaldo(d: Extra, cobs: Extra[], recs: Extra[], atrasoCfg:
   const temAtraso = charges.some((c) => c.remaining > 0.005 && c.h.due_at && agora > new Date(c.h.due_at).getTime());
   const temAbatimentoParcial = charges.some(c => c.paid > 0 && c.remaining > 0)
     || (restanteTotal > 0 && !!d.pix_sent_at && pays.some(r => Date.parse(r.created_at) >= Date.parse(d.pix_sent_at)));
-  return { charges, pays, aguardandoConferencia, temAbatimentoParcial, restanteTotal, principalTotal, multaTotal, jurosTotal, encargosTotal, diasMax, atrasoCharges, curCharge, jaPagouParte, temAtraso, temReciboAtual, atrasoCfg };
+  const criado = d.pix_extra?.asaas?.criada_em || d.pix_sent_at;
+  const temReciboAtualDepoisDoQr = !!criado && pays.some(r => Date.parse(r.confirmed_at || r.created_at) > Date.parse(criado));
+  return { temReciboAtualDepoisDoQr, charges, pays, aguardandoConferencia, temAbatimentoParcial, restanteTotal, principalTotal, multaTotal, jurosTotal, encargosTotal, diasMax, atrasoCharges, curCharge, jaPagouParte, temAtraso, temReciboAtual, atrasoCfg };
 }

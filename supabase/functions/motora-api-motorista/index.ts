@@ -1,6 +1,11 @@
 // Muse pessoal: a única escrita é o controle de uso da chave. Nunca aceitar
 // o motorista pela URL, retornar linhas inteiras, registrar o pedido ou a chave.
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.45.4";
+import { Buffer } from "node:buffer";
+import QRCode from "npm:qrcode@1.5.4";
+import jsQR from "npm:jsqr@1.4.0";
+import { PNG } from "npm:pngjs@7.0.0";
+import { pixConfere } from "../_shared/pix.ts";
 import { calcularSaldo, consultarSaldo } from "../_shared/saldo.ts";
 
 const headers = {
@@ -38,16 +43,36 @@ function descricao(v: string | null) {
   return itens.join(" + ") || "Cobrança da locação";
 }
 
-// Um Pix manual com CPF, telefone ou e-mail como chave não deve ser repassado.
-function codigoSeguro(codigo: string | null) {
-  const c = codigo?.trim();
-  if (!c || !c.startsWith("000201") || !/6304[0-9a-f]{4}$/i.test(c)) return null;
-  const chave = c.match(/br\.gov\.bcb\.pix01(\d{2})/i);
-  if (chave) {
-    const i = chave.index! + chave[0].length;
-    if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(c.slice(i, i + Number(chave[1])))) return null;
-  } else if (!/br\.gov\.bcb\.pix25/i.test(c)) return null;
-  return c;
+// Só assina PNG de Pix do próprio motorista e com o mesmo conteúdo da cobrança.
+// Nunca usa qr_semana, caminhos informados pela requisição ou serviços externos.
+async function imagemPix(admin: SupabaseClient, d: Record<string, any>, valor: number) {
+  const path = String(d.pix_qr_path || "");
+  let codigo = pixConfere(d.pix_code, valor, true);
+  const vazio = { copia_e_cola: null, qr_code_imagem: null, qr_code_expira_em: null };
+  if (d.pix_code && !codigo) return vazio;
+  if (path.startsWith(d.id + "/") && /^pix-qr-(?:asaas-)?\d+\.png$/i.test(path.slice(d.id.length + 1))) {
+    try {
+      const docs = admin.storage.from("docs");
+      const { data: blob } = await docs.download(path);
+      if (blob && blob.size <= 1500000) {
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        const view = new DataView(bytes.buffer);
+        if (view.getUint32(16) <= 1600 && view.getUint32(20) <= 1600) {
+          const png = PNG.sync.read(Buffer.from(bytes));
+          const lido = jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data;
+          if (lido && pixConfere(lido, valor, true) && (codigo ? lido === codigo : !d.pix_extra?.asaas?.qr)) {
+            codigo = lido;
+            const fim = new Date(Date.now() + 600000).toISOString();
+            const { data: link } = await docs.createSignedUrl(path, 600);
+            if (link?.signedUrl) return { copia_e_cola: codigo, qr_code_imagem: link.signedUrl, qr_code_expira_em: fim };
+          }
+        }
+      }
+    } catch { /* Imagem indisponível ou divergente. Redesenhar só do código atual. */ }
+  }
+  if (!codigo) return vazio;
+  const imagem = await QRCode.toDataURL(codigo, { type: "image/png", width: 480, margin: 4 });
+  return { copia_e_cola: codigo, qr_code_imagem: imagem, qr_code_expira_em: null };
 }
 
 export async function atender(req: Request, admin: SupabaseClient) {
@@ -76,7 +101,7 @@ export async function atender(req: Request, admin: SupabaseClient) {
 
     // Conta fictícia, sem lançamentos no financeiro e sem código transferível.
     // A marca vem do perfil e nunca da requisição do Muse.
-    const demo = ex.muse_demonstracao === true && !d.vehicle_id && !d.pix_sent_at;
+    const demo = ex.muse_demonstracao === true;
     const resposta = (dados: object) => json({ ok: true, ...(demo ? { demonstracao: true, aviso: "Simulação sem pagamento real." } : {}), ...dados });
     if (demo) {
       d.pix_sent_at = d.created_at;
@@ -96,19 +121,29 @@ export async function atender(req: Request, admin: SupabaseClient) {
     const venc = abertas[0]?.h.due_at || (saldo > 0 ? d.pix_due_at : null);
     const dias = s.temAtraso && venc ? Math.max(1, Math.round((Date.parse(dia(agora)) - Date.parse(dia(Date.parse(venc)))) / 86400000)) : 0;
     const valor = Number(d.pix_amount);
-    const parcial = Number(ex.parcial?.valor) === valor && valor <= saldo;
+    const parcial = Number(ex.parcial?.valor) === valor && valor <= saldo
+      && !!ex.parcial?.qr && ex.parcial.qr === ex.asaas?.qr && !s.temReciboAtualDepoisDoQr;
     const atualizado = valor === saldo && ((ex.asaas?.qr && ex.asaas.qr_restante === ex.asaas.qr)
       || (ex.atraso_qr?.data === dia(agora) && Number(ex.atraso_qr.total) === valor));
     const expirou = d.pix_due_at && Date.parse(d.pix_due_at) < agora;
-    const ativo = demo || saldo > 0 && valor > 0 && (d.pix_code || d.pix_qr_path)
+    const ativo = demo || !s.temReciboAtualDepoisDoQr && saldo > 0 && valor > 0 && (d.pix_code || d.pix_qr_path)
       && (parcial || atualizado || (!expirou && valor === saldo));
 
     if (acao === "pix_atual") {
       if (!ativo) return resposta({ ativo: false, mensagem: "Nenhum Pix ativo para pagamento." });
-      const codigo = demo ? null : codigoSeguro(d.pix_code);
+      const entrega = demo ? { copia_e_cola: null, qr_code_imagem: null, qr_code_expira_em: null } : await imagemPix(admin, d, valor);
+      if (!demo) {
+        const { data: atual, error } = await admin.from("profiles").select("pix_code,pix_qr_path,pix_amount,pix_sent_at,pix_extra,deleted_at")
+          .eq("id", acesso.driver_id).eq("role", "driver").maybeSingle();
+        if (error) throw error;
+        if (!atual || atual.deleted_at || atual.pix_extra?.sem_cobranca || atual.pix_extra?.contrato_encerrado || atual.pix_extra?.arquivado
+          || atual.pix_code !== d.pix_code || atual.pix_qr_path !== d.pix_qr_path || atual.pix_amount !== d.pix_amount
+          || atual.pix_sent_at !== d.pix_sent_at || atual.pix_extra?.asaas?.qr !== ex.asaas?.qr)
+          return erro("Pix em atualização. Consulte novamente.", 409);
+      }
       return resposta({ ativo: true, valor: reais(valor), vencimento: data(d.pix_due_at),
-        descricao: descricao(d.pix_description), copia_e_cola: codigo,
-        mensagem: demo ? "Pix fictício, sem código pagável." : codigo ? undefined : "Consulte o QR Code na aba Pagamento do MOTORA." });
+        descricao: descricao(d.pix_description), ...entrega,
+        mensagem: demo ? "Pix fictício, sem código pagável." : entrega.copia_e_cola ? undefined : "Consulte o QR Code na aba Pagamento do MOTORA." });
     }
     if (acao === "resumo") {
       let veiculo = demo ? { modelo: "Carro de teste", placa: "TESTE" } : null;
@@ -117,7 +152,7 @@ export async function atender(req: Request, admin: SupabaseClient) {
         if (v.error) throw v.error;
         if (v.data) veiculo = { modelo: v.data.model, placa: v.data.plate };
       }
-      return resposta({ nome: d.name, veiculo, status_pagamento: demo && s.temAtraso ? "Em atraso" : d.payment_status,
+      return resposta({ nome: d.name, veiculo, status_pagamento: s.temAtraso ? "Em atraso" : "Em dia",
         saldo: reais(saldo), proximo_vencimento: data(venc), em_atraso: s.temAtraso, dias_atraso: dias,
         multa: reais(s.multaTotal), juros: reais(s.jurosTotal), aguardando_conferencia: s.aguardandoConferencia });
     }

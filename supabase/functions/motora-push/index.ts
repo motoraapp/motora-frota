@@ -172,10 +172,11 @@ async function motoristasDoAviso() {
 }
 
 // Recibo: último pagamento aceito e o que ele quitou
-async function reciboDados(driverId: string) {
+async function reciboDados(driverId: string, recibo?: string) {
+  if (!recibo) return null;
   const { data: r } = await admin.from("receipts").select("id, created_at, confirmed_at, ai_result")
     .eq("driver_id", driverId).is("rejected_at", null).not("confirmed_at", "is", null)
-    .order("confirmed_at", { ascending: false }).limit(1).maybeSingle();
+    .eq("id", recibo).maybeSingle();
   if (!r) return null;
   const { data: h } = await admin.from("pix_history").select("due_at, amount, description, period_start, period_end, recibo_descricao")
     .eq("receipt_id", r.id).order("due_at").limit(5);
@@ -232,7 +233,7 @@ async function gerarPdfRecibo(nome: string, texto: string, dados?: any) {
   return await pdf.save();
 }
 
-async function queueWhatsApp(driverId: string, title: string, body: string, opts: { extra?: string; must?: string[]; tom?: string; avisarDono?: boolean; vencimento?: string; prefixo?: string } = {}) {
+async function queueWhatsApp(driverId: string, title: string, body: string, opts: { receipt_id?: string; extra?: string; must?: string[]; tom?: string; avisarDono?: boolean; vencimento?: string; prefixo?: string } = {}) {
   try {
     const { data: d } = await admin.from("profiles").select("id, name, pix_amount, pix_link, pix_code, pix_description, pix_extra").eq("id", driverId).maybeSingle();
     if (!d) return null;
@@ -253,7 +254,8 @@ async function queueWhatsApp(driverId: string, title: string, body: string, opts
     // deno-lint-ignore no-explicit-any
     let dadosPdf: any = null;
     if (ehRecibo && !opts.extra) {
-      const rec = await reciboDados(driverId);
+      const rec = await reciboDados(driverId, opts.receipt_id);
+      if (opts.receipt_id && !rec) return null;
       if (rec) { lines.push(rec.extra); must.push(...rec.must); dadosPdf = rec.pdf; }
     }
     const extra = lines.join("\n");
@@ -273,7 +275,7 @@ async function queueWhatsApp(driverId: string, title: string, body: string, opts
         if (!up.error) arquivo_path = path; else console.error("recibo pdf", up.error.message);
       } catch (e) { console.error("recibo pdf", String(e)); } // sem PDF, o recibo vai só em texto
     }
-    const { data: row } = await admin.from("whatsapp_queue").insert({ driver_id: driverId, title, body, message, arquivo_path }).select("id").single();
+    const { data: row } = await admin.from("whatsapp_queue").insert({ driver_id: driverId, title, body, message, arquivo_path, recibo_id: ehRecibo ? opts.receipt_id : null }).select("id").single();
     // com o robô funcionando a mensagem sai sozinha: não precisa avisar o dono
     if (!emDevolucao && opts.avisarDono !== false && !(await roboFuncionando())) {
       await sendTo(await masterIds(), {
@@ -315,7 +317,7 @@ function textoBoasVindas(d: any, v: any, login: string, senha: string | null, pr
   return l.join("\n");
 }
 
-async function sendToDriver(driverId: string, payload: Record<string, string>, opts: { extra?: string; must?: string[]; tom?: string; vencimento?: string; prefixo?: string } = {}, canais = { app: true, whatsapp: true }) {
+async function sendToDriver(driverId: string, payload: Record<string, string>, opts: { receipt_id?: string; extra?: string; must?: string[]; tom?: string; vencimento?: string; prefixo?: string } = {}, canais = { app: true, whatsapp: true }) {
   // devolução informada: nada vai ao motorista sem o dono aprovar; a notificação sai junto com a aprovação (aprovar_msg)
   const { data: p } = await admin.from("profiles").select("pix_extra").eq("id", driverId).maybeSingle();
   const sent = p?.pix_extra?.devolucao || !canais.app ? 0 : await sendTo([driverId], payload);
@@ -354,7 +356,7 @@ Deno.serve(async (req) => {
         return json({ sent });
       }
       if (body.type === "driver_alert" && body.driver_id) {
-        const sent = await sendToDriver(String(body.driver_id), { title: String(body.title || "MOTORA"), body: String(body.body || ""), url: safeUrl(body.url) }, { extra: body.extra ? String(body.extra) : undefined, must: Array.isArray(body.must) ? body.must.map(String) : undefined, tom: body.tom ? String(body.tom) : undefined, prefixo: body.prefixo ? String(body.prefixo) : undefined }, canaisDoAviso(body));
+        const sent = await sendToDriver(String(body.driver_id), { title: String(body.title || "MOTORA"), body: String(body.body || ""), url: safeUrl(body.url) }, { receipt_id: body.receipt_id, extra: body.extra ? String(body.extra) : undefined, must: Array.isArray(body.must) ? body.must.map(String) : undefined, tom: body.tom ? String(body.tom) : undefined, prefixo: body.prefixo ? String(body.prefixo) : undefined }, canaisDoAviso(body));
         return json({ sent });
       }
       return json({ error: "tipo desconhecido" }, 400);

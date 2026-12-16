@@ -147,7 +147,7 @@ for (const f of ['manifest.json', 'liso/manifest.json', 'apk-version.json', 'ar/
   ];
   const imps = {
     'index.html': buildFn(htmlTxt, 'function atrasoDataBR(v)', 'function atrasoPrazoUtil(dueDateStr)', 'function calcEncargosAtraso(principal, dueAtIso, nowMs, cfg)'),
-    'motora-lembretes': buildFn(lemTxt, 'function atrasoDataBR(v: unknown): string', 'function atrasoPrazoUtil(dueDateStr: string): string', 'function calcEncargosAtraso(principal: number, dueAtIso: unknown, nowMs?: number, cfg?: Extra)'),
+    'motora-lembretes': buildFn(lemTxt.includes('await consultarSaldo(admin, d, cfg)') ? asaasTxt : lemTxt, 'function atrasoDataBR(v: unknown): string', 'function atrasoPrazoUtil(dueDateStr: string): string', 'function calcEncargosAtraso(principal: number, dueAtIso: unknown, nowMs?: number, cfg?: Extra)'),
     'motora-asaas': buildFn(asaasTxt, 'function atrasoDataBR(v: unknown): string', 'function atrasoPrazoUtil(dueDateStr: string): string', 'function calcEncargosAtraso(principal: number, dueAtIso: unknown, nowMs?: number, cfg?: Extra)'),
   };
   for (const [nome, fnAtr] of Object.entries(imps)) {

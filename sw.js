@@ -1,4 +1,4 @@
-﻿const CACHE = 'motora-v141';
+﻿const CACHE = 'motora-v142';
 const BASE = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'logo-animada.gif', 'tailwind.css', 'design-premium.css'];
 
 self.addEventListener('install', function (e) {
