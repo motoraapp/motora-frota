@@ -3,7 +3,7 @@ name: Gerar APK do MOTORA
 on:
   push:
     branches: [main]
-    paths: ['android/**', '.github/workflows/build-apk.yml']
+    paths: ['android/**', 'sw.js', '.github/workflows/build-apk.yml']
   workflow_dispatch:
 
 permissions:

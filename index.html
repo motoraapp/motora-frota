@@ -2337,9 +2337,10 @@
                     // como cada motorista paga
                     let payAt = null, status = 'ok', reject = null;
                     if (k === 0) {
-                        if (d.id === 'demo-d2') payAt = Math.min(now - 3600000, sent + 3 * 3600000);
+                        if (d.id === 'demo-d1') payAt = now - 60000; // parcial manual de R$ 150
+                        else if (d.id === 'demo-d2') payAt = Math.min(now - 3600000, sent + 3 * 3600000);
                         else if (d.id === 'demo-d4') { payAt = Math.min(now - 1800000, sent + 4 * 3600000); status = 'pendente'; }
-                        else payAt = null; // Marcos e Paulo ainda não pagaram esta semana
+                        else payAt = null; // Paulo ainda não pagou esta semana
                     } else if (d.id === 'demo-d3' && k === 1) { payAt = due - 5 * 3600000; status = 'recusado'; reject = 'Comprovante ilegível. Envie a foto inteira do comprovante.'; }
                     else if (d.id === 'demo-d3' && (k === 5 || k === 9 || k === 13)) payAt = due + 2 * 86400000; // atrasado
                     else if (d.id === 'demo-d1' && k === 8) payAt = due + 86400000;
@@ -2352,6 +2353,12 @@
                         confirmed_at: status === 'ok' ? new Date(payAt + 2 * 3600000).toISOString() : null,
                         rejected_at: status === 'recusado' ? new Date(payAt + 3 * 3600000).toISOString() : null, reject_reason: reject,
                     };
+                    if (d.id === 'demo-d1' && k === 0) {
+                        r.ai_result.valor = 150;
+                        r.confirmed_at = r.created_at;
+                        db.receipts.push(r);
+                        continue;
+                    }
                     db.receipts.push(r);
                     if (status !== 'recusado') h.receipt_id = r.id;
                     if (status === 'ok') h.paid_at = r.created_at;
@@ -2366,6 +2373,12 @@
                 if (d.id === 'demo-d1') prof.pix_extra = { ajustes: [{ id: 'aj-demo', tipo: 'desconto', desc: 'Troca de óleo paga pelo motorista', valor: 80 }], caucao: { forma: 'paga', total: 1000 }, multas: { ativo: true, itens: [
                     { id: 'm-demo1', desc: 'Multa de trânsito', valor: 130.16, data: demoDay(ago(50)), cobrada: demoDay(now - 7 * 6 * 86400000 - 86400000), paga: true },
                     { id: 'm-demo2', desc: 'Multa de estacionamento', valor: 88.38, data: demoDay(ago(3)), cobrada: null, paga: false } ] } };
+                if (d.id === 'demo-d1') {
+                    prof.pix_extra.qr_semana = { sent_at: cur.sent_at, amount: cur.amount, code: prof.pix_code };
+                    prof.pix_extra.asaas = { qr: 'demo-restante', qr_restante: 'demo-restante', qrs: ['demo-restante'] };
+                    prof.pix_amount = cur.amount - 150;
+                    prof.pix_code = pixGerarCodigo({ chave: 'pix.demonstracao@exemplo.com', valor: prof.pix_amount, nome: 'MOTORA DEMONSTRACAO', cidade: 'SAO PAULO', txid: 'MTRSALDO' });
+                }
                 if (d.id === 'demo-d2') Object.assign(prof, { payment_day_of_week: 1, asaas_auto_charge_enabled: true });
                 if (d.id === 'demo-d3') prof.pix_extra = { multas: { ativo: true, itens: [{ id: 'm-demo3', desc: 'Franquia do seguro (retrovisor)', valor: 180, data: demoDay(ago(70)), cobrada: null, paga: true }] } };
                 prof.email = d.username.replace('@motora.app', '') + '@exemplo.com';
@@ -3916,7 +3929,9 @@
             const parcial = exDrv.parcial && Number(exDrv.parcial.valor) > 0 ? exDrv.parcial : null;
             const pendParcial = exDrv.parcial_pendente && Number(exDrv.parcial_pendente.valor) > 0 ? exDrv.parcial_pendente : null;
             const hasPendingRec = weekRecs.some(r => !r.rejected_at && !r.confirmed_at && r.ai_status !== 'ok' && r.ai_status !== 'confere');
-            const deveExibirSaldo = atrDrv.encargos > 0.005 ? restanteTotal : (restanteTotal > 0.005 ? (curCharge ? curRemaining : restanteTotal) : (driver.pix_amount != null ? Number(driver.pix_amount) : 0));
+            const qrRestante = !!exDrv.asaas?.qr && exDrv.asaas.qr_restante === exDrv.asaas.qr
+                && restanteTotal > 0 && Math.round(Number(driver.pix_amount) * 100) === Math.round(restanteTotal * 100);
+            const deveExibirSaldo = qrRestante || atrDrv.encargos > 0.005 ? restanteTotal : (restanteTotal > 0.005 ? (curCharge ? curRemaining : restanteTotal) : (driver.pix_amount != null ? Number(driver.pix_amount) : 0));
             if (driver.pix_due_at) {
                 dueEl.innerHTML = `<i class="fa-regular fa-calendar mr-1"></i> Data de pagamento: ${fmtDue(driver.pix_due_at)} até 23:59${driver.asaas_auto_charge_enabled ? '<br><i class="fa-solid fa-robot mr-1"></i> Pagamento conferido sozinho: depois de pagar não precisa enviar comprovante.' : ''}`;
             } else {
@@ -3977,7 +3992,7 @@
 
             // Comprovante correto (IA conferiu ou o master confirmou): a chave Pix só some se o valor da semana foi 100% quitado
             const chargeQuitada = curCharge ? curCharge.remaining <= 0.005 : (!!lastWeekRec && (lastWeekRec.confirmed_at || lastWeekRec.ai_status === 'ok' || lastWeekRec.ai_status === 'confere'));
-            const receiptOk = paidEarlier || (paidThisPix && chargeQuitada && !hasPendingRec);
+            const receiptOk = !qrRestante && (paidEarlier || (paidThisPix && chargeQuitada && !hasPendingRec));
             // Só aparecem as formas de pagamento que o dono preencheu; todas somem no prazo (segunda 23:59)
             const pkInfo = parsePixKey(driver.pix_link);
             const hasQr = !!driver.pix_qr_path || (!!driver.pix_code && pixValid(driver.pix_code));
@@ -3986,7 +4001,8 @@
             const expired = !!driver.pix_due_at && Date.now() > new Date(driver.pix_due_at).getTime();
             const atrasoQrHoje = !!(exDrv.atraso_qr && exDrv.atraso_qr.data === todayISO() && Math.abs(Number(exDrv.atraso_qr.total || 0) - deveExibirSaldo) <= 0.05);
             const noMethod = !hasQr && !hasCode && !hasKey;
-            const hidePay = !!receiptOk || (expired && !parcial && !atrasoQrHoje) || noMethod;
+            const qrAntigo = curPaid > 0 && restanteTotal > 0 && !parcial && !qrRestante && Number(driver.pix_amount) > restanteTotal;
+            const hidePay = qrAntigo || !!receiptOk || (expired && !parcial && !atrasoQrHoje && !qrRestante) || noMethod;
             document.getElementById('drvPixKey').classList.toggle('hidden', hidePay);
             document.getElementById('drvPixDone').classList.toggle('hidden', !hidePay);
             try { folhaPixAsaas(driver, exDrv, hidePay, hasCode || hasQr, deveExibirSaldo); } catch (e) {}
@@ -4015,7 +4031,12 @@
                 document.getElementById('drvPixDoneIcon').className = 'fa-solid fa-circle-check text-4xl mb-2';
                 document.getElementById('drvPixDoneTitle').innerText = paidEarlier ? 'Este Pix já está pago' : 'Comprovante aceito';
                 document.getElementById('drvPixDoneText').innerText = 'As formas de pagamento desta semana foram retiradas. As próximas aparecem aqui quando forem enviadas.';
-            } else if (expired && !parcial && !atrasoQrHoje) {
+            } else if (qrAntigo) {
+                doneBox.className = 'w-full py-8 text-sm text-amber-700 dark:text-amber-300';
+                document.getElementById('drvPixDoneIcon').className = 'fa-solid fa-clock text-4xl mb-2';
+                document.getElementById('drvPixDoneTitle').innerText = 'Pix do restante em atualização';
+                document.getElementById('drvPixDoneText').innerText = 'Atualize a tela em instantes. Se o Pix não aparecer, fale com a locadora.';
+            } else if (expired && !parcial && !atrasoQrHoje && !qrRestante) {
                 doneBox.className = 'w-full py-8 text-sm text-red-600 dark:text-red-300';
                 document.getElementById('drvPixDoneIcon').className = 'fa-solid fa-clock text-4xl mb-2';
                 document.getElementById('drvPixDoneTitle').innerText = 'Prazo de pagamento encerrado';
@@ -8265,7 +8286,15 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
         function allocatePix(driverId) {
             const charges = state.pixHistory.filter(h => h.driver_id === driverId && h.amount != null)
                 .sort((p, q) => new Date(p.sent_at) - new Date(q.sent_at)).map(h => ({ h, remaining: Number(h.amount), paidBy: [] }));
+            const transacoes = new Set();
             const pays = state.receipts.filter(r => r.driver_id === driverId && !r.rejected_at && (r.confirmed_at || r.ai_status === 'ok'))
+                .filter(r => {
+                    const id = r.ai_result?.id_transacao;
+                    if (!id) return true;
+                    if (transacoes.has(id)) return false;
+                    transacoes.add(id);
+                    return true;
+                })
                 .sort((p, q) => new Date(p.created_at) - new Date(q.created_at)).map(r => ({ r, val: receiptValue(r), alloc: [], left: 0 }));
             pays.forEach(p => {
                 let v = p.val;
