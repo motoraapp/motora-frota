@@ -1,0 +1,157 @@
+// Muse pessoal: a única escrita é o controle de uso da chave. Nunca aceitar
+// o motorista pela URL, retornar linhas inteiras, registrar o pedido ou a chave.
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.45.4";
+import { calcularSaldo, consultarSaldo } from "../_shared/saldo.ts";
+
+const headers = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Headers": "x-api-key, authorization, content-type, apikey",
+  "Cache-Control": "no-store",
+};
+const json = (dados: object, status = 200) => Response.json(dados, {
+  status, headers: status === 429 ? { ...headers, "Retry-After": "60" } : headers,
+});
+const erro = (error: string, status: number) => json({ ok: false, error }, status);
+const negar = () => erro("Acesso não autorizado.", 401);
+const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+function reais(n: number | null) {
+  if (n == null || !Number.isFinite(n)) return null;
+  const valor = Math.round(n * 100) / 100;
+  return { valor, formatado: brl(valor) };
+}
+const fuso = "America/Sao_Paulo";
+const dia = (ms: number) => new Date(ms).toLocaleDateString("sv-SE", { timeZone: fuso });
+function data(v: string | null) {
+  if (!v) return null;
+  const d = new Date(v);
+  if (!Number.isFinite(+d)) return null;
+  return { iso: d.toISOString(), texto: d.toLocaleString("pt-BR", { timeZone: fuso }), fuso };
+}
+
+// Observações livres e comprovantes podem conter dados pessoais. Expor apenas
+// a natureza da cobrança, sem copiar notas, nomes de terceiros ou [atraso:id].
+function descricao(v: string | null) {
+  const s = v || "";
+  if (/\[atraso:/i.test(s)) return "Multa e juros de atraso";
+  const itens = ["Aluguel", "Caução", "Multa", "Desconto", "Ajuste"].filter(x => s.toLowerCase().includes(x.toLowerCase()));
+  return itens.join(" + ") || "Cobrança da locação";
+}
+
+// Um Pix manual com CPF, telefone ou e-mail como chave não deve ser repassado.
+function codigoSeguro(codigo: string | null) {
+  const c = codigo?.trim();
+  if (!c || !c.startsWith("000201") || !/6304[0-9a-f]{4}$/i.test(c)) return null;
+  const chave = c.match(/br\.gov\.bcb\.pix01(\d{2})/i);
+  if (chave) {
+    const i = chave.index! + chave[0].length;
+    if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(c.slice(i, i + Number(chave[1])))) return null;
+  } else if (!/br\.gov\.bcb\.pix25/i.test(c)) return null;
+  return c;
+}
+
+export async function atender(req: Request, admin: SupabaseClient) {
+  if (req.method === "OPTIONS") return new Response(null, { headers, status: 204 });
+  if (req.method !== "GET") return erro("Use GET para consultar.", 405);
+  try {
+    const chave = req.headers.get("x-api-key") || req.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+    if (!chave || !/^mtr_live_[a-f0-9]{64}$/.test(chave)) return negar();
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(chave));
+    const p_hash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+    const { data: acesso, error } = await admin.rpc("validar_chave_motorista", { p_hash });
+    if (error) throw error;
+    if (acesso?.limite) return erro("Limite de consultas atingido. Aguarde um minuto.", 429);
+    if (!acesso?.driver_id) return negar();
+    const q = new URL(req.url).searchParams;
+    const acao = q.get("acao") || "resumo";
+    if (!["resumo", "pix_atual", "lembretes", "historico"].includes(acao)) return erro("Consulta inválida.", 400);
+    const { data: d, error: falha } = await admin.from("profiles")
+      .select("id,name,created_at,vehicle_id,payment_status,deleted_at,pix_extra,pix_sent_at,pix_due_at,pix_amount,pix_code,pix_qr_path,pix_description")
+      .eq("id", acesso.driver_id).eq("role", "driver").maybeSingle();
+    if (falha) throw falha;
+    if (!d || d.deleted_at) return erro("Cadastro indisponível.", 403);
+    const ex = d.pix_extra || {};
+    if (ex.contrato_encerrado || ex.arquivado) return erro("Locação encerrada.", 403);
+    if (ex.sem_cobranca) return erro("Sem cobrança ativa.", 403);
+
+    // Conta fictícia, sem lançamentos no financeiro e sem código transferível.
+    // A marca vem do perfil e nunca da requisição do Muse.
+    const demo = ex.muse_demonstracao === true && !d.vehicle_id && !d.pix_sent_at;
+    const resposta = (dados: object) => json({ ok: true, ...(demo ? { demonstracao: true, aviso: "Simulação sem pagamento real." } : {}), ...dados });
+    if (demo) {
+      d.pix_sent_at = d.created_at;
+      d.pix_due_at = dia(Date.parse(d.created_at) + 86400000) + "T23:59:59-03:00";
+      d.pix_description = "Aluguel de demonstração";
+      d.pix_amount = 500;
+    }
+    const s = demo ? calcularSaldo(d, [
+      { id: "teste", sent_at: d.pix_sent_at, due_at: d.pix_due_at, amount: 1500, description: d.pix_description },
+    ], [{ created_at: d.created_at, confirmed_at: d.created_at, ai_result: { valor: 1000 } }], {})
+      : await consultarSaldo(admin, d);
+    if (demo) d.pix_amount = s.restanteTotal;
+    const saldo = s.restanteTotal;
+    const agora = Date.now();
+    const abertas = s.charges.filter(c => c.remaining > 0.005 && c.h.due_at)
+      .sort((a, b) => Date.parse(a.h.due_at) - Date.parse(b.h.due_at));
+    const venc = abertas[0]?.h.due_at || (saldo > 0 ? d.pix_due_at : null);
+    const dias = s.temAtraso && venc ? Math.max(1, Math.round((Date.parse(dia(agora)) - Date.parse(dia(Date.parse(venc)))) / 86400000)) : 0;
+    const valor = Number(d.pix_amount);
+    const parcial = Number(ex.parcial?.valor) === valor && valor <= saldo;
+    const atualizado = valor === saldo && ((ex.asaas?.qr && ex.asaas.qr_restante === ex.asaas.qr)
+      || (ex.atraso_qr?.data === dia(agora) && Number(ex.atraso_qr.total) === valor));
+    const expirou = d.pix_due_at && Date.parse(d.pix_due_at) < agora;
+    const ativo = demo || saldo > 0 && valor > 0 && (d.pix_code || d.pix_qr_path)
+      && (parcial || atualizado || (!expirou && valor === saldo));
+
+    if (acao === "pix_atual") {
+      if (!ativo) return resposta({ ativo: false, mensagem: "Nenhum Pix ativo para pagamento." });
+      const codigo = demo ? null : codigoSeguro(d.pix_code);
+      return resposta({ ativo: true, valor: reais(valor), vencimento: data(d.pix_due_at),
+        descricao: descricao(d.pix_description), copia_e_cola: codigo,
+        mensagem: demo ? "Pix fictício, sem código pagável." : codigo ? undefined : "Consulte o QR Code na aba Pagamento do MOTORA." });
+    }
+    if (acao === "resumo") {
+      let veiculo = demo ? { modelo: "Carro de teste", placa: "TESTE" } : null;
+      if (d.vehicle_id) {
+        const v = await admin.from("vehicles").select("model,plate").eq("id", d.vehicle_id).is("deleted_at", null).maybeSingle();
+        if (v.error) throw v.error;
+        if (v.data) veiculo = { modelo: v.data.model, placa: v.data.plate };
+      }
+      return resposta({ nome: d.name, veiculo, status_pagamento: demo && s.temAtraso ? "Em atraso" : d.payment_status,
+        saldo: reais(saldo), proximo_vencimento: data(venc), em_atraso: s.temAtraso, dias_atraso: dias,
+        multa: reais(s.multaTotal), juros: reais(s.jurosTotal), aguardando_conferencia: s.aguardandoConferencia });
+    }
+    if (acao === "lembretes") {
+      const avisos: object[] = [];
+      const aviso = (tipo: string, titulo: string, texto: string, extra = {}) => avisos.push({ tipo, titulo, texto, ...extra });
+      if (ativo) aviso("pix_disponivel", "Pix disponível", `Pix de ${brl(valor)} na aba Pagamento.`,
+        { valor: reais(valor), gerado_em: data(ex.asaas?.criada_em || d.pix_sent_at) });
+      if (s.temAtraso) aviso("atraso", "Pagamento em atraso",
+        `Saldo de ${brl(saldo)}, incluindo multa de ${brl(s.multaTotal)} e juros de ${brl(s.jurosTotal)}.`,
+        { dias, multa: reais(s.multaTotal), juros: reais(s.jurosTotal) });
+      for (const [tipo, quando, ms] of [["vence_hoje", "hoje", agora], ["vence_amanha", "amanhã", agora + 86400000]] as const) {
+        const c = abertas.find(c => Date.parse(c.h.due_at) >= agora && dia(Date.parse(c.h.due_at)) === dia(ms));
+        if (c) aviso(tipo, `Vence ${quando}`, `Sua cobrança vence ${quando}.`, { vencimento: data(c.h.due_at) });
+      }
+      if (s.temAbatimentoParcial && saldo > 0) aviso("parcial", "Pagamento parcial recebido", `Falta pagar ${brl(saldo)}.`, { saldo: reais(saldo) });
+      if (s.aguardandoConferencia) aviso("comprovante", "Comprovante recebido", "Aguardando conferência da locadora.");
+      return resposta({ avisos });
+    }
+    const limite = Math.min(30, Math.max(1, Math.trunc(Number(q.get("limite"))) || 10));
+    const cobrancas = s.charges.filter(c => Number(c.h.amount) > 0).slice(-limite).reverse().map(c => ({
+      data: data(c.h.sent_at), vencimento: data(c.h.due_at), valor: reais(Number(c.h.amount)),
+      descricao: descricao(c.h.description), situacao: c.remaining <= 0.005 ? "Quitada" : c.paid > 0 ? "Parcial" : "Em aberto",
+    }));
+    const pagamentos = s.pays.filter(r => r.confirmed_at).sort((a,b) => Date.parse(b.confirmed_at) - Date.parse(a.confirmed_at))
+      .slice(0, limite).map(r => ({ data: data(r.confirmed_at), valor: reais(Number(r.paid_amount ?? r.ai_result?.valor ?? NaN)),
+        descricao: r.ai_result?.origem === "asaas" ? "Pix confirmado pelo Asaas" : "Pagamento da locação", situacao: "Confirmado" }));
+    return resposta({ cobrancas, pagamentos });
+  } catch {
+    return erro("Consulta indisponível no momento.", 503);
+  }
+}
+
+const chaves = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || chaves.default || Object.values(chaves)[0] as string,
+  { auth: { persistSession: false, autoRefreshToken: false } });
+Deno.serve(req => atender(req, admin));

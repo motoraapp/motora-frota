@@ -121,7 +121,7 @@ for (const f of ['manifest.json', 'liso/manifest.json', 'apk-version.json', 'ar/
   };
   const htmlTxt = readFileSync(join(raiz, 'index.html'), 'utf8');
   const lemTxt = readFileSync(join(raiz, 'supabase/functions/motora-lembretes/index.ts'), 'utf8');
-  const asaasTxt = readFileSync(join(raiz, 'supabase/functions/motora-asaas/index.ts'), 'utf8');
+  const asaasTxt = readFileSync(join(raiz, 'supabase/functions/_shared/saldo.ts'), 'utf8');
   const buildFn = (src, sigData, sigPrazo, sigCalc) => {
     const c1 = pegar(src, sigData), c2 = pegar(src, sigPrazo), c3 = pegar(src, sigCalc);
     if (!c1 || !c2 || !c3) return null;

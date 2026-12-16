@@ -33,6 +33,8 @@ jobs:
         run: node .github/scripts/teste-recibo.mjs
       - name: Pix do restante após pagamento parcial
         run: node .github/scripts/teste-pix-restante.mjs
+      - name: API individual do motorista
+        run: node .github/scripts/teste-api-motorista.mjs
       - name: Teste do lembrete do dia do pagamento (12h app, 19h WhatsApp com LEMBRETE)
         run: node .github/scripts/teste-lembrete.mjs
       - name: Teste do recibo no formato de comprovante

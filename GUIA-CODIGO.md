@@ -27,6 +27,7 @@ Funções do Supabase: o código fica em `supabase/functions/<nome>/`. Para publ
 | Painel do motorista (abas CRLV-e, Contrato, Pagamento, Vistoria) | `#secDriverPanel`, `renderDriverPanel`, `switchDriverTab`, `renderDriverExtras`, `renderDriverProfileExtras` (caução/próxima semana) |
 | Folha do Pix do Asaas na tela inicial do motorista | `#folhaPix`, `folhaPixAsaas`, `fecharFolhaPix`, `copiarFolhaPix` |
 | Funções do motorista ligadas/desligadas | seção "FUNÇÕES DO MOTORISTA" |
+| Muse do motorista (ficha) | `dfMuseStatus`, `statusMuse`, `alterarMuse`, `copiarMuse`. Gerar revoga a anterior. Revogar encerra o acesso. |
 | Ficha do motorista (dono) | `#modalDriverFile`, `openDriverFile`, `saveDriverFile`, `closeDriverFile` |
 | Contratos de locação (PDF A4, wizard, assinatura e histórico) | `#subMasterContracts`, `#dfRentalContractsBox`, `#modalContractWizard`, `#modalContractDetail`, `openContractWizard`, `generateContractPdfBytes`, `buildDefaultClauses`, `openContractDetail`, `renderContractsTab`, `saveLocadorSettings`, `supabase/2026-11-12-modulo-contratos.sql` |
 | Forma de cobrança / dia do pagamento / Pix automático do MOTORA | `cobOf`, `dfCobFill`, `dfCobRead`, `dfCobInfo`, `cobResumoHtml` (perto de "DIA DO PAGAMENTO e PAGAMENTO AUTOMÁTICO") |
@@ -85,6 +86,7 @@ Código: `robo-whatsapp/nucleo.js` (lógica) + `robo.js` (liga). No PC roda a c�
 |---|---|
 | `motora-push` | notificações e mensagens de WhatsApp (`sendToDriver`, `textoNovoPix`, recibo PDF `gerarPdfRecibo`, `type` "new_pix", "driver_alert", "master_alert", "cobranca", "boas_vindas", "todos_*") |
 | `motora-lembretes` | lembretes (dono 8h30, motorista 12h e 19h, atraso 9h) e **Pix automático do MOTORA** 10h (`pixAutomatico`, `codigoPix`) |
+| `motora-api-motorista` | Consulta individual, só leitura, GET com `x-api-key`. Ações `resumo`, `pix_atual`, `lembretes`, `historico`. SQL `supabase/2026-12-16-api-motorista.sql`, teste `.github/scripts/teste-api-motorista.mjs`. Incluir `_shared/saldo.ts` na publicação da API e do Asaas. |
 | Pedido de Pix pelo motorista | `#drvValorParcial`, `pedirPixParcial`, `pixParcialMotorista` em `motora-asaas`. Depois do prazo o pedido sai sem autorização. |
 | Pix do restante após pagamento parcial | `supabase/2026-12-16-pix-restante.sql` (`pix_ao_confirmar_recibo`, `master_tirar_encargos`), `motora-asaas` (`atualizarPixRestante`, `saldoAbertoMotorista`), `index.html` (`qrRestante`). Teste Soyer em `.github/scripts/teste-pix-restante.mjs` (R$ 1.500,00 − R$ 1.000,00 → Pix R$ 500,00). |
 | `motora-asaas` | cobrança automática, confirmação pelo banco e Pix parcial/autorização (`cobrarMotorista`, `pagamentoRecebido`, `pixParcialMotorista`, `autorizarParcial`) |

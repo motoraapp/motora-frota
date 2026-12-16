@@ -1187,6 +1187,21 @@
                         <div><label class="block text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">Termo de vistoria externo (opcional)</label><input type="file" id="dfInspTermFile" accept="image/*,application/pdf" class="w-full text-xs"></div>
                     </div>
                 </div>
+                <section class="rounded-xl border border-gray-200 dark:border-gray-700 p-4 space-y-3">
+                    <h4 class="font-semibold text-sm"><i class="fa-solid fa-key text-indigo-500 mr-1"></i> Muse do motorista</h4>
+                    <p class="text-xs text-gray-500 dark:text-gray-400">Acesso individual para consultar Pix, saldo, lembretes e histórico desta locação.</p>
+                    <p id="dfMuseStatus" role="status" class="text-xs font-semibold"></p>
+                    <div id="dfMuseUnica" class="hidden space-y-2">
+                        <p class="text-xs font-semibold text-amber-700 dark:text-amber-300">Copie agora. A chave não será mostrada de novo. Entregue somente ao motorista por um canal seguro.</p>
+                        <code id="dfMuseChave" class="block break-all text-xs select-all"></code>
+                        <button type="button" onclick="copiarMuse(false)" class="text-xs font-semibold text-indigo-600 dark:text-indigo-300">Copiar chave</button>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button id="dfMuseGerar" type="button" disabled onclick="alterarMuse(true)" class="px-3 py-2 bg-indigo-600 text-white rounded-lg text-xs font-semibold disabled:opacity-50">Gerar chave</button>
+                        <button id="dfMuseRevogar" type="button" disabled onclick="alterarMuse(false)" class="px-3 py-2 text-red-600 dark:text-red-300 rounded-lg border text-xs font-semibold disabled:opacity-50">Revogar</button>
+                        <button type="button" onclick="copiarMuse(true)" class="px-3 py-2 bg-gray-200 dark:bg-gray-700 rounded-lg text-xs font-semibold">Copiar instruções</button>
+                    </div>
+                </section>
                 <div id="dfCnhPending"></div>
                 <div>
                     <h4 class="font-semibold text-sm mb-2">Termos do app</h4>
@@ -4397,7 +4412,7 @@
             }
         }
         async function pedirPixParcial(btn) {
-            const d = viewDriver(); if (!d) return;
+            const d = state.profile; if (d?.role !== 'driver') return;
             const restante = calcAtrasoMotorista(d.id).abertoTotal;
             const campo = document.getElementById('drvValorParcial');
             const texto = campo.value.trim();
@@ -4407,7 +4422,7 @@
             await enviarPedidoParcialAsaas(v, btn);
         }
         async function restaurarPixTotal(btn) {
-            const d = viewDriver(); if (!d) return;
+            const d = state.profile; if (d?.role !== 'driver') return;
             const restante = calcAtrasoMotorista(d.id).abertoTotal;
             if (restante >= 1) await enviarPedidoParcialAsaas(restante, btn);
         }
@@ -5975,10 +5990,72 @@
         // ===== FICHA DO MOTORISTA =====
         let fileDriverId = null;
         const DF = { name: 'dfName', cpf: 'dfCpf', rg: 'dfRg', birth_date: 'dfBirth', phone: 'dfPhone', phone2: 'dfPhone2', email: 'dfEmail', cnh_number: 'dfCnh', cnh_category: 'dfCnhCat', cnh_expiry: 'dfCnhExp', nationality: 'dfNat', marital_status: 'dfMarital', profession: 'dfProf', address: 'dfAddress' };
+        // A chave fica só na ficha aberta. Nunca vai para o perfil ou armazenamento local.
+        let museVersao = 0;
+        const museEl = parte => document.getElementById('dfMuse' + parte);
+        function limparMuse() {
+            museVersao++;
+            museEl('Chave').textContent = '';
+            museEl('Unica').classList.add('hidden');
+            museEl('Gerar').disabled = museEl('Revogar').disabled = true;
+            museEl('Status').textContent = 'Consultando acesso…';
+        }
+        async function statusMuse(id) {
+            const versao = museVersao;
+            if (DEMO) { museEl('Status').textContent = 'Demonstração sem chave real'; return; }
+            try {
+                const { data, error } = await sb.rpc('master_status_chave_api', { p_driver: id });
+                if (versao !== museVersao || id !== fileDriverId) return;
+                if (error) throw error;
+                const hora = v => new Date(v).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+                museEl('Status').textContent = data.ativa
+                    ? `Ativa desde ${hora(data.criada_em)} · Último uso ${data.ultimo_uso_em ? hora(data.ultimo_uso_em) : 'ainda não utilizada'}`
+                    : 'Sem chave ativa';
+                museEl('Gerar').disabled = false;
+                museEl('Revogar').disabled = !data.ativa;
+            } catch {
+                if (versao === museVersao) museEl('Status').textContent = 'Não foi possível consultar o acesso. Reabra a ficha.';
+            }
+        }
+        async function alterarMuse(gerar) {
+            const id = fileDriverId, versao = museVersao;
+            if (!id || DEMO) return;
+            const nome = document.getElementById('dfTitleName').textContent;
+            const aviso = gerar ? 'A chave anterior deixará de funcionar imediatamente.' : 'O Muse perderá o acesso imediatamente.';
+            if (!await uiConfirm(aviso, { titulo: `${gerar ? 'Gerar' : 'Revogar'} chave de ${nome}?`, sim: gerar ? 'Gerar chave' : 'Revogar', perigo: !gerar })) return;
+            if (versao !== museVersao || id !== fileDriverId) return;
+            limparMuse();
+            const atual = museVersao;
+            try {
+                const { data, error } = await sb.rpc(gerar ? 'master_gerar_chave_api' : 'master_revogar_chave_api', { p_driver: id });
+                if (atual !== museVersao || id !== fileDriverId) return;
+                if (error) throw error;
+                if (gerar) {
+                    museEl('Chave').textContent = data;
+                    museEl('Unica').classList.remove('hidden');
+                } else showToast('Acesso revogado.');
+            } catch {
+                if (atual === museVersao) showToast('Não foi possível confirmar a alteração. Confira o status da chave.', 'error');
+            } finally {
+                if (atual === museVersao) await statusMuse(id);
+            }
+        }
+        async function copiarMuse(instrucoes) {
+            const chave = museEl('Chave').textContent;
+            const texto = `Conecte seu Muse ao MOTORA para consultar apenas a sua locação.
+Peça ao Muse para conectar o serviço Motora em https://epswrtcwszhbapaxdpzz.supabase.co/functions/v1/motora-api-motorista
+Use GET com ?acao=resumo, pix_atual, lembretes ou historico. Configure a chave no cabeçalho x-api-key pela tela segura de conexão. Nunca envie a chave na conversa.
+Pergunte “Qual meu Pix dessa semana?”, “Já caiu meu pagamento?” ou “Me avisa quando vencer ou entrar Pix novo”. Para avisos, peça consultas periódicas a ?acao=lembretes.`;
+            try {
+                await navigator.clipboard.writeText(instrucoes ? texto + (chave ? '\n\nChave individual para colar somente na tela segura de conexão:\n' + chave : '') : chave);
+                showToast(instrucoes && chave ? 'Instruções com chave copiadas. Use um canal seguro.' : instrucoes ? 'Instruções copiadas sem chave.' : 'Chave copiada.');
+            } catch { showToast('O navegador não permitiu copiar.', 'error'); }
+        }
         function openDriverFile(id) {
             const d = allDrv().find(x => x.id === id && x.role === 'driver');
             if (!d) return;
             fileDriverId = id;
+            limparMuse(); statusMuse(id);
             for (const [col, el] of Object.entries(DF)) { const inp = document.getElementById(el); if (inp) inp.value = d[col] || ''; }
             const earEl = document.getElementById('dfCnhEar'); if (earEl) earEl.checked = !!d.cnh_ear;
             dfCauFill(d); dfMultFill(d); dfCobFill(d); dfAjRender(); dfDevEtapa = ''; dfDevRender(); dfContratoRender();
@@ -6007,7 +6084,7 @@
             rotularTabelas(document.getElementById('dfHistory'));
             loadConfigStatus().catch(() => {});
         }
-        function closeDriverFile() { fileDriverId = null; document.getElementById('modalDriverFile').classList.add('hidden'); }
+        function closeDriverFile() { limparMuse(); fileDriverId = null; document.getElementById('modalDriverFile').classList.add('hidden'); }
 
         async function saveDriverFile(e) {
             e.preventDefault();

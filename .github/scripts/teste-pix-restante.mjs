@@ -5,9 +5,11 @@ import assert from 'node:assert/strict';
 
 const fonte = stripTypeScriptTypes(readFileSync('supabase/functions/motora-asaas/index.ts', 'utf8'));
 const trecho = (inicio, fim) => fonte.slice(fonte.indexOf(inicio), fonte.indexOf(fim, fonte.indexOf(inicio)));
+const compartilhado = stripTypeScriptTypes(readFileSync('supabase/functions/_shared/saldo.ts', 'utf8'));
 const codigo = trecho('const brl =', 'async function secret') +
-    trecho('function atrasoDataBR', 'async function cobrarMotorista') +
-    trecho('async function saldoAbertoMotorista', 'async function atualizarQrAtrasoMotorista') +
+    compartilhado.slice(compartilhado.indexOf('function atrasoDataBR')).replaceAll('export ', '') +
+    'const carregarAtraso = getAtrasoConfig; const saldoAbertoMotorista = (d, cfg) => consultarSaldo(admin, d, cfg);' +
+    trecho('async function salvarQrParcialNoPerfil', 'async function atualizarQrAtrasoMotorista') +
     trecho('async function atualizarPixRestante', 'async function usuarioAuth');
 const agora = Date.parse('2026-12-16T12:00:00-03:00');
 const venc = '2026-12-16T23:59:59-03:00';
