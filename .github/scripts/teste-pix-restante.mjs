@@ -74,3 +74,74 @@ db.receipts.push({ id: 'fim', confirmed_at: venc, ai_result: { valor: 300 } });
 assert.equal((await atualizar('d', 'fim')).restante, 0);
 assert.equal(gerados.length, 6);
 console.log('ok: Pix do restante, dispensa, duplicidade, falha e quitação');
+
+// Mesmo pedido antes e depois do prazo, com pagamentos e notificações simulados.
+const relogio = class extends Date { static now() { return agora; } };
+const pedido = Function('admin', 'getAtrasoConfig', 'avisar', 'criarQrAsaasEUpload', 'Date', 'usuarioAuth', 'json',
+    codigo + trecho('async function pixParcialMotorista', 'async function autorizarParcial') +
+    '\nreturn pixParcialMotorista;')(admin, () => ({}), msg => avisos.push(msg),
+    (_, valor) => ({ qr: { id: 'parcial' + valor, payload: 'pix' + valor } }), relogio, () => d, x => x);
+const dbOriginal = admin.from;
+admin.from = t => ({
+    ...dbOriginal(t),
+    update(patch) { assert.equal(t, 'profiles'); Object.assign(d, patch); return this; }
+});
+d.role = 'driver';
+d.pix_due_at = h.due_at = venc;
+h.amount = 1000;
+db.receipts = [];
+assert.ok((await pedido({}, { valor: 400 })).autorizado);
+assert.equal(d.pix_code, 'pix400');
+assert.equal(db.receipts.length, 0);
+db.receipts.push({ id: 'primeiro', confirmed_at: venc, created_at: h.sent_at, paid_amount: 400 });
+await atualizar('d', 'primeiro');
+assert.equal(d.pix_amount, 600);
+assert.ok((await pedido({}, { valor: 200 })).pendente);
+assert.equal(d.pix_extra.parcial_pendente.valor, 200);
+assert.equal(d.pix_amount, 600);
+
+d.pix_due_at = h.due_at = '2026-12-15T23:59:59-03:00';
+const atraso = Function('admin', 'getAtrasoConfig', 'avisar', 'criarQrAsaasEUpload', 'Date', 'hojeBR',
+    codigo + trecho('async function atualizarQrAtrasoMotorista', 'async function cobrarTodos') +
+    '\nreturn atualizarQrAtrasoMotorista;')(admin, () => ({}), msg => avisos.push(msg),
+    (_, valor) => ({ qr: { id: 'atraso', payload: 'pix' + valor } }), relogio, () => '2026-12-16');
+const atualizado = await atraso(d, {});
+assert.equal(atualizado.principal, 600);
+assert.equal(atualizado.multa, 60);
+assert.equal(atualizado.juros, 0.40);
+assert.equal(d.pix_amount, 660.40);
+assert.ok((await pedido({}, { valor: 200 })).autorizado);
+assert.equal(d.pix_extra.parcial_pendente, undefined);
+assert.equal(d.pix_extra.atraso_qr, undefined);
+assert.equal(d.pix_code, 'pix200');
+assert.equal((await pedido({}, { valor: 660.41 })).ok, false);
+assert.ok((await pedido({}, { valor: 660.40 })).autorizado);
+assert.equal(d.pix_extra.asaas.qr_restante, d.pix_extra.asaas.qr);
+assert.equal(d.pix_extra.parcial, undefined);
+assert.equal(db.pix_history.length, 1);
+console.log('ok: antes do prazo mantém aprovação, depois libera Pix e calcula encargos sobre R$ 600');
+
+// Webhook de um Pix pago depois do vencimento. Não congelar a multa do valor cheio.
+db.receipts = [];
+let recebido = 400;
+const banco = {
+    from(t) { return { ...admin.from(t), contains() { return this; }, not() { return this; }, maybeSingle() { return {}; } }; },
+    storage: { from: () => ({ upload: async () => ({}) }) },
+    rpc(nome, p) {
+        if (nome !== 'registrar_pix_asaas') return admin.rpc(nome, p);
+        db.receipts.push({ id: 'asaas' + recebido, confirmed_at: venc, created_at: venc, ai_result: p.p_result });
+        db.pix_history.push(...p.p_encargos);
+        return { data: true };
+    }
+};
+const webhook = Function('admin', 'getAtrasoConfig', 'avisar', 'criarQrAsaasEUpload', 'Date', 'asaas', 'quemPagou',
+    codigo + trecho('async function pagamentoRecebido', 'async function atualizarPixRestante') +
+    '\nreturn pagamentoRecebido;')(banco, () => ({}), msg => avisos.push(msg),
+    (_, valor) => ({ qr: { id: 'saldo' + valor, payload: 'pix' + valor } }), relogio,
+    () => ({ billingType: 'PIX', status: 'RECEIVED', value: recebido, paymentDate: '2026-12-16' }), () => d);
+assert.equal((await webhook({ id: 'pix1', pixQrCodeId: d.pix_extra.asaas.qr })).restante, 660.40);
+assert.equal(db.pix_history.length, 1);
+recebido = 660.40;
+assert.equal((await webhook({ id: 'pix2', pixQrCodeId: d.pix_extra.asaas.qr })).restante, 0);
+assert.equal(db.pix_history[1].amount, 60.40);
+console.log('ok: pagamento em atraso, saldo atualizado e quitação com multa e juros uma única vez');

@@ -85,6 +85,7 @@ Código: `robo-whatsapp/nucleo.js` (lógica) + `robo.js` (liga). No PC roda a c�
 |---|---|
 | `motora-push` | notificações e mensagens de WhatsApp (`sendToDriver`, `textoNovoPix`, recibo PDF `gerarPdfRecibo`, `type` "new_pix", "driver_alert", "master_alert", "cobranca", "boas_vindas", "todos_*") |
 | `motora-lembretes` | lembretes (dono 8h30, motorista 12h e 19h, atraso 9h) e **Pix automático do MOTORA** 10h (`pixAutomatico`, `codigoPix`) |
+| Pedido de Pix pelo motorista | `#drvValorParcial`, `pedirPixParcial`, `pixParcialMotorista` em `motora-asaas`. Depois do prazo o pedido sai sem autorização. |
 | Pix do restante após pagamento parcial | `supabase/2026-12-16-pix-restante.sql` (`pix_ao_confirmar_recibo`, `master_tirar_encargos`), `motora-asaas` (`atualizarPixRestante`, `saldoAbertoMotorista`), `index.html` (`qrRestante`). Teste Soyer em `.github/scripts/teste-pix-restante.mjs` (R$ 1.500,00 − R$ 1.000,00 → Pix R$ 500,00). |
 | `motora-asaas` | cobrança automática, confirmação pelo banco e Pix parcial/autorização (`cobrarMotorista`, `pagamentoRecebido`, `pixParcialMotorista`, `autorizarParcial`) |
 | `motora-robo` | ponte com o robô do WhatsApp (ver acima) |

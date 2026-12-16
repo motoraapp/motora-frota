@@ -265,15 +265,17 @@ async function saldoAbertoMotorista(d: Extra, cfg?: Extra) {
   const principalTotal = r2(charges.reduce((t, c) => t + (c.remaining > 0.005 ? c.remaining : 0), 0));
   let multaTotal = 0, jurosTotal = 0, diasMax = 0;
   const atrasoCharges: Extra[] = [];
+  let acumulado = 0;
   const agora = Date.now();
   for (const c of charges) {
+    acumulado = r2(acumulado + Math.max(0, c.remaining));
     if (!(c.remaining > 0.005) || !c.h.due_at || ehLinhaEncargo(c.h.description)) continue;
     const enc = calcEncargosAtraso(c.remaining, c.h.due_at, agora, { ...atrasoCfg, sem_multa: multaJaLancada.has(String(c.h.id)) });
     if (enc.encargos > 0.005) {
       multaTotal = r2(multaTotal + enc.multa);
       jurosTotal = r2(jurosTotal + enc.juros);
       if (enc.dias > diasMax) diasMax = enc.dias;
-      atrasoCharges.push({ id: c.h.id, sent_at: c.h.sent_at, due_at: c.h.due_at, principal: c.remaining, ...enc });
+      atrasoCharges.push({ acumulado, id: c.h.id, sent_at: c.h.sent_at, due_at: c.h.due_at, principal: c.remaining, ...enc });
     }
   }
   const encargosTotal = r2(multaTotal + jurosTotal);
@@ -281,11 +283,13 @@ async function saldoAbertoMotorista(d: Extra, cfg?: Extra) {
   const temReciboAtual = d.pix_sent_at
     ? (recs ?? []).some((r) => !r.rejected_at && new Date(r.created_at).getTime() >= new Date(d.pix_sent_at).getTime())
     : false;
+  const aguardandoConferencia = !!d.pix_sent_at && (recs ?? []).some(r =>
+    !r.rejected_at && !r.confirmed_at && r.ai_status !== "ok" && Date.parse(r.created_at) >= Date.parse(d.pix_sent_at));
   const jaPagouParte = temReciboAtual || (!!curCharge && curCharge.paid > 0.005);
   const temAtraso = charges.some((c) => c.remaining > 0.005 && c.h.due_at && agora > new Date(c.h.due_at).getTime());
   const temAbatimentoParcial = charges.some(c => c.paid > 0 && c.remaining > 0)
     || (restanteTotal > 0 && !!d.pix_sent_at && pays.some(r => Date.parse(r.created_at) >= Date.parse(d.pix_sent_at)));
-  return { pays, temAbatimentoParcial, restanteTotal, principalTotal, multaTotal, jurosTotal, encargosTotal, diasMax, atrasoCharges, curCharge, jaPagouParte, temAtraso, temReciboAtual, atrasoCfg };
+  return { pays, aguardandoConferencia, temAbatimentoParcial, restanteTotal, principalTotal, multaTotal, jurosTotal, encargosTotal, diasMax, atrasoCharges, curCharge, jaPagouParte, temAtraso, temReciboAtual, atrasoCfg };
 }
 
 async function salvarQrParcialNoPerfil(dId: string, qr: Extra, qrPath: string | null, valor: number, ex: Extra) {
@@ -303,7 +307,9 @@ async function atualizarQrAtrasoMotorista(d: Extra, cfg: Extra, forcar = false) 
   if (cfg.ativo === false || d.pix_extra?.sem_cobranca || d.pix_extra?.contrato_encerrado) return null;
   const saldo = await saldoAbertoMotorista(d, cfg);
   if (!(saldo.encargosTotal > 0.005) || !(saldo.restanteTotal > 0.005)) return null;
-  if (!forcar && (saldo.temReciboAtual || d.pix_extra?.parcial)) return { motorista: d.name, pulou: "aguardando conferência ou parcial ativo" };
+  if (!forcar && (saldo.aguardandoConferencia || d.pix_extra?.parcial)) return { motorista: d.name, pulou: "aguardando conferência ou parcial ativo" };
+  if (!forcar && d.pix_extra?.asaas?.qr && d.pix_extra.asaas.qr === d.pix_extra.asaas.qr_restante
+      && Number(d.pix_amount) === saldo.restanteTotal && (d.pix_code || d.pix_qr_path)) return null;
   const hoje = hojeBR();
   const prev = d.pix_extra?.atraso_qr;
   if (!forcar && prev?.data === hoje && Math.abs(Number(prev?.total || 0) - saldo.restanteTotal) <= 0.01) {
@@ -409,10 +415,13 @@ async function pagamentoRecebido(aviso: Record<string, any>) { // eslint-disable
   // para que o abatimento automático não transforme multa/juros pagos em crédito da próxima semana.
   const encargos: Extra[] = [];
   const saldoAntes = await saldoAbertoMotorista(d);
+  // Enquanto ainda sobra principal vencido, o abatimento recalcula os encargos
+  // sobre o que ficou em aberto. Só fixa os encargos ao cobrir o principal vencido.
   if (saldoAntes.encargosTotal > 0.005) {
     const mPct = Number(saldoAntes.atrasoCfg?.multa_pct ?? 10);
     const jPct = Number(saldoAntes.atrasoCfg?.juros_mes_pct ?? 2);
     for (const oc of saldoAntes.atrasoCharges) {
+      if (Number(p.value) < oc.acumulado) break;
       const sentTs = new Date(oc.sent_at).getTime();
       const feeSentAt = new Date(Math.min(Date.now() - 3000, sentTs + 5000)).toISOString();
       const partes: string[] = [];
@@ -540,9 +549,8 @@ async function pixParcialMotorista(req: Request, body: Extra) {
   const ex: Extra = { ...(d.pix_extra || {}) };
   const pagandoRestanteTotal = Math.abs(valor - restanteTotal) <= 0.005;
   const vencido = temAtraso || (!!d.pix_due_at && Date.now() > new Date(d.pix_due_at).getTime());
-  // Regra: antes do pagamento (sem pagamento feito na semana e dentro do vencimento), ou se pediu para voltar ao total restante, gera o Pix na hora.
-  // Após já ter pagamento ou após o vencimento, se pedir valor menor que o pagamento/restante da semana, exige autorização do master.
-  const precisaAutorizacao = !pagandoRestanteTotal && (jaPagouParte || vencido);
+  // Depois do prazo até um novo pedido inferior ao saldo sai na hora.
+  const precisaAutorizacao = !pagandoRestanteTotal && jaPagouParte && !vencido;
 
   if (precisaAutorizacao) {
     ex.parcial_pendente = {
@@ -550,7 +558,7 @@ async function pixParcialMotorista(req: Request, body: Extra) {
       restante: restanteTotal,
       solicitado_em: new Date().toISOString(),
       charge_sent_at: d.pix_sent_at || null,
-      motivo: jaPagouParte ? "apos_pagamento" : "apos_vencimento",
+      motivo: "apos_pagamento",
     };
     const { error } = await admin.from("profiles").update({ pix_extra: ex }).eq("id", d.id);
     if (error) throw new Error(error.message);
@@ -567,7 +575,9 @@ async function pixParcialMotorista(req: Request, body: Extra) {
   const asx: Extra = ex.asaas || {};
   ex.asaas = { ...asx, qr: qr.id, qrs: [qr.id, ...(asx.qrs || [])].slice(0, 12), criada_em: new Date().toISOString() };
   delete ex.parcial_pendente;
+  delete ex.atraso_qr;
   if (pagandoRestanteTotal) {
+    ex.asaas.qr_restante = qr.id;
     delete ex.parcial;
   } else {
     ex.parcial = { valor, total_cobranca: curCharge?.h?.amount ?? restanteTotal, qr: qr.id, criada_em: new Date().toISOString() };
@@ -577,7 +587,7 @@ async function pixParcialMotorista(req: Request, body: Extra) {
     await avisar({
       type: "master_alert",
       title: `${d.name} gerou Pix parcial`,
-      body: `Gerou QR Code de ${brl(valor)} (restará ${brl(r2(restanteTotal - valor))}).`,
+      body: `Gerou QR Code de ${brl(valor)}. O saldo será atualizado depois da confirmação.`,
       url: "/",
     });
   }
@@ -681,7 +691,7 @@ Deno.serve(async (req) => {
         const q = admin.from("profiles").select("*").eq("role", "driver");
         const { data: list } = body.driver_id ? await q.eq("id", String(body.driver_id)) : await q.eq("asaas_auto_charge_enabled", true);
         const out = [];
-        for (const drv of list ?? []) { const r = await atualizarQrAtrasoMotorista(drv, cfg, true); if (r) out.push(r); }
+        for (const drv of list ?? []) { const r = await atualizarQrAtrasoMotorista(drv, cfg, !body.automatico); if (r) out.push(r); }
         return json({ ok: true, out });
       } catch (e) { return json({ ok: false, error: String((e as Error).message || e) }); }
     }

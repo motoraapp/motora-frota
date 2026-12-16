@@ -124,3 +124,39 @@ end $f$;
 
 revoke execute on function public.master_tirar_encargos(uuid) from public, anon;
 grant execute on function public.master_tirar_encargos(uuid) to authenticated;
+
+-- Às 00:10, um pagamento parcial confirmado não bloqueia o Pix atualizado.
+-- Mantém o agendamento existente e respeita comprovantes em análise e QR parcial ativo.
+create or replace function public.atraso_qr_madrugada()
+returns integer
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare d record; n int := 0;
+begin
+  for d in
+    select p.id from profiles p
+     where p.role = 'driver'
+       and p.deleted_at is null
+       and p.asaas_auto_charge_enabled
+       and coalesce((p.pix_extra->>'sem_cobranca')::boolean, false) = false
+       and p.pix_extra->'contrato_encerrado' is null
+       and p.pix_extra->'parcial' is null
+       and p.pix_due_at < now()
+       and p.pix_due_at > now() - interval '1 day'
+       and coalesce(p.pix_extra->'atraso_qr'->>'data', '') <> to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM-DD')
+       and not exists (select 1 from receipts r where r.driver_id = p.id and r.rejected_at is null
+                       and r.confirmed_at is null and r.ai_status is distinct from 'ok' and r.created_at >= p.pix_sent_at)
+  loop
+    perform net.http_post(
+      url := 'https://epswrtcwszhbapaxdpzz.supabase.co/functions/v1/motora-asaas',
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-token', (select value from app_secrets where key = 'cron_token')),
+      body := jsonb_build_object('acao', 'atualizar_atraso', 'automatico', true, 'driver_id', d.id),
+      timeout_milliseconds := 60000);
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
+revoke all on function public.atraso_qr_madrugada() from public, anon, authenticated;

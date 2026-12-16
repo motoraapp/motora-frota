@@ -419,8 +419,11 @@
                             </div>
                             </div>
                             <div id="drvParcialActions" class="hidden w-full mt-3 pt-3 border-t border-gray-200 dark:border-gray-600 space-y-2">
+                                <label for="drvValorParcial" class="block text-sm font-semibold text-left">Quanto você quer pagar agora (R$)?</label>
+                                <input id="drvValorParcial" type="text" inputmode="decimal" autocomplete="off" placeholder="Ex. 300,00" aria-describedby="drvAjudaParcial" class="w-full p-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800">
+                                <p id="drvAjudaParcial" class="text-xs text-left text-gray-600 dark:text-gray-300"></p>
                                 <button id="btnPagarParte" type="button" onclick="pedirPixParcial(this)" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2">
-                                    <i class="fa-solid fa-coins"></i> Pagar parte do valor
+                                    <i class="fa-solid fa-coins"></i> Solicitar Pix deste valor
                                 </button>
                                 <button id="btnPagarTotalRestante" type="button" onclick="restaurarPixTotal(this)" class="hidden w-full py-2 rounded-xl text-xs font-semibold bg-gray-200 dark:bg-gray-600 text-gray-800 dark:text-gray-100">
                                     <i class="fa-solid fa-rotate-left mr-1"></i> Gerar Pix do valor total restante
@@ -3927,7 +3930,9 @@
             const paidThisPix = paidEarlier || (!!lastWeekRec && !lastWeekRec.rejected_at);
             const exDrv = driver.pix_extra || {};
             const parcial = exDrv.parcial && Number(exDrv.parcial.valor) > 0 ? exDrv.parcial : null;
-            const pendParcial = exDrv.parcial_pendente && Number(exDrv.parcial_pendente.valor) > 0 ? exDrv.parcial_pendente : null;
+            const vencido = alDrv.charges.some(c => c.remaining > 0.005 && c.h.due_at && Date.now() > Date.parse(c.h.due_at))
+                || (!!driver.pix_due_at && Date.now() > Date.parse(driver.pix_due_at));
+            const pendParcial = !vencido && exDrv.parcial_pendente && Number(exDrv.parcial_pendente.valor) > 0 ? exDrv.parcial_pendente : null;
             const hasPendingRec = weekRecs.some(r => !r.rejected_at && !r.confirmed_at && r.ai_status !== 'ok' && r.ai_status !== 'confere');
             const qrRestante = !!exDrv.asaas?.qr && exDrv.asaas.qr_restante === exDrv.asaas.qr
                 && restanteTotal > 0 && Math.round(Number(driver.pix_amount) * 100) === Math.round(restanteTotal * 100);
@@ -4005,14 +4010,14 @@
             const hidePay = qrAntigo || !!receiptOk || (expired && !parcial && !atrasoQrHoje && !qrRestante) || noMethod;
             document.getElementById('drvPixKey').classList.toggle('hidden', hidePay);
             document.getElementById('drvPixDone').classList.toggle('hidden', !hidePay);
-            try { folhaPixAsaas(driver, exDrv, hidePay, hasCode || hasQr, deveExibirSaldo); } catch (e) {}
+            try { folhaPixAsaas(driver, exDrv, hidePay, hasCode || hasQr, parcial?.valor || deveExibirSaldo); } catch (e) {}
             const pNotice = document.getElementById('drvParcialNotice');
             if (pendParcial) {
                 pNotice.className = 'w-full mb-3 p-3 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 text-amber-900 dark:text-amber-100 text-xs text-left';
                 pNotice.innerHTML = `<i class="fa-solid fa-hourglass-half mr-1"></i> <b>Aguardando autorização do administrador</b><br>Você solicitou pagar <b>${fmtMoney(pendParcial.valor)}</b>. Assim que a locadora confirmar no sistema, o QR Code desse valor será liberado aqui.`;
             } else if (parcial && !hidePay) {
                 pNotice.className = 'w-full mb-3 p-3 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 text-blue-900 dark:text-blue-100 text-xs text-left';
-                pNotice.innerHTML = `<i class="fa-brands fa-pix mr-1 text-blue-600"></i> <b>Pix parcial de ${fmtMoney(parcial.valor)}</b> gerado pelo Asaas. Depois que este pagamento cair, um novo Pix será gerado com o restante (<b>${fmtMoney(Math.max(0, (restanteTotal || deveExibirSaldo) - parcial.valor))}</b>).`;
+                pNotice.innerHTML = `<i class="fa-brands fa-pix mr-1 text-blue-600"></i> <b>Pix parcial de ${fmtMoney(parcial.valor)}</b> gerado pelo Asaas. Quando o pagamento for confirmado, vamos recalcular o saldo e gerar o Pix do que faltar.`;
             } else if (atrasoQrHoje && atrDrv.encargos > 0.005 && !hidePay) {
                 pNotice.className = 'w-full mb-3 p-3 rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 text-red-900 dark:text-red-100 text-xs text-left';
                 pNotice.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i> <b>Pix atualizado com multa e juros (${atrDrv.diasMax}d de atraso)</b><br>Principal: <b>${fmtMoney(atrDrv.principal)}</b> + Multa (${atrDrv.cfg.multa_pct}%): <b>${fmtMoney(atrDrv.multa)}</b> + Juros (${atrDrv.cfg.juros_mes_pct}% a.m.): <b>${fmtMoney(atrDrv.juros)}</b> = <b>${fmtMoney(deveExibirSaldo)}</b>.`;
@@ -4022,9 +4027,14 @@
             } else {
                 pNotice.className = 'hidden'; pNotice.innerHTML = '';
             }
-            const podeParcial = restanteTotal > 1 && !receiptOk && !pendParcial && !exDrv.sem_cobranca && !exDrv.contrato_encerrado && (!dueGone || hasOpenDebt);
+            const podeParcial = restanteTotal >= 1 && !exDrv.sem_cobranca && !exDrv.contrato_encerrado;
+            const ajuda = vencido ? 'O Pix sai na hora, sem autorização. Os encargos de atraso continuam sobre o saldo em aberto.'
+                : pendParcial ? 'Um novo pedido substitui o anterior.'
+                : curPaid > 0 || weekRecs.some(r => !r.rejected_at) ? 'Para pagar menos que o saldo, aguarde a autorização da locadora.'
+                : 'Você pode pagar uma parte ou o saldo inteiro.';
+            document.getElementById('drvAjudaParcial').textContent = `Saldo em aberto de ${fmtMoney(restanteTotal)}. ${ajuda}`;
             document.getElementById('drvParcialActions').classList.toggle('hidden', !podeParcial);
-            document.getElementById('btnPagarTotalRestante').classList.toggle('hidden', !(podeParcial && parcial && Math.abs(parcial.valor - restanteTotal) > 0.01));
+            document.getElementById('btnPagarTotalRestante').classList.toggle('hidden', !(podeParcial && (parcial || pendParcial || (vencido && hidePay))));
             const doneBox = document.getElementById('drvPixDone');
             if (receiptOk) {
                 doneBox.className = 'w-full py-8 text-sm text-emerald-700 dark:text-emerald-300';
@@ -4258,9 +4268,10 @@
             return receiptAction(btn, async () => {
                 const paidVal = receiptValue(r);
                 const atr = d ? calcAtrasoMotorista(d.id, r.created_at ? new Date(r.created_at).getTime() : Date.now()) : null;
-                if (!DEMO && d && atr && atr.encargos > 0.005 && paidVal != null && paidVal > atr.principal + 0.005) {
+                if (!DEMO && d && atr && atr.encargos > 0.005 && paidVal != null) {
                     const mPct = atr.cfg.multa_pct ?? 10, jPct = atr.cfg.juros_mes_pct ?? 2;
                     for (const oc of atr.itens) {
+                        if (paidVal + 0.005 < oc.acumulado) break;
                         const feeSentAt = new Date(Math.min(Date.now() - 3000, new Date(oc.sent_at).getTime() + 5000)).toISOString();
                         const partes = [];
                         if (oc.multa > 0.005) partes.push(`Multa (${mPct}%): ${fmtMoney(oc.multa)}`);
@@ -4375,9 +4386,10 @@
             try {
                 const { data, error } = await sb.functions.invoke('motora-asaas', { body: { acao: 'pix_parcial', valor } });
                 if (error || !data || !data.ok) throw new Error((data && data.error) || (error && error.message) || 'Não foi possível gerar o Pix.');
+                document.getElementById('drvValorParcial').value = '';
                 await reload();
                 if (data.pendente) showToast(`Pedido de ${fmtMoney(data.valor)} enviado! Aguardando autorização do administrador.`);
-                else showToast(`Pix de ${fmtMoney(data.valor)} gerado! Confira o QR Code abaixo.`);
+                else showToast(`Pix de ${fmtMoney(data.valor)} gerado! Confira o QR Code na aba Pagamento.`);
             } catch (e) {
                 showToast(friendlyError(e), 'error');
             } finally {
@@ -4386,26 +4398,17 @@
         }
         async function pedirPixParcial(btn) {
             const d = viewDriver(); if (!d) return;
-            const al = allocatePix(d.id);
-            const restante = Math.round(al.charges.reduce((t, c) => t + (c.remaining > 0.005 ? c.remaining : 0), 0) * 100) / 100;
-            if (!(restante > 1)) { showToast('Não há saldo suficiente em aberto.', 'error'); return; }
-            const resp = await uiDialogo({
-                titulo: 'Pagar parte do valor',
-                texto: `Saldo em aberto: ${fmtMoney(restante)}.\nInforme quanto você quer pagar agora pelo Pix:`,
-                sim: 'Gerar Pix',
-                campo: { tipo: 'text', modo: 'decimal', valor: '', dica: 'Ex: 300,00' },
-                linha: true
-            });
-            if (resp === null) return;
-            const v = parseMoney(resp);
+            const restante = calcAtrasoMotorista(d.id).abertoTotal;
+            const campo = document.getElementById('drvValorParcial');
+            const texto = campo.value.trim();
+            const v = /^(?:\d+|\d{1,3}(?:\.\d{3})+),\d{1,2}$|^\d+(?:\.\d{1,2})?$/.test(texto) ? parseMoney(texto) : null;
             if (!Number.isFinite(v) || v < 1) { showToast('Informe um valor de pelo menos R$ 1,00.', 'error'); return; }
             if (v > restante + 0.005) { showToast(`O valor não pode passar do saldo em aberto (${fmtMoney(restante)}).`, 'error'); return; }
             await enviarPedidoParcialAsaas(v, btn);
         }
         async function restaurarPixTotal(btn) {
             const d = viewDriver(); if (!d) return;
-            const al = allocatePix(d.id);
-            const restante = Math.round(al.charges.reduce((t, c) => t + (c.remaining > 0.005 ? c.remaining : 0), 0) * 100) / 100;
+            const restante = calcAtrasoMotorista(d.id).abertoTotal;
             if (restante >= 1) await enviarPedidoParcialAsaas(restante, btn);
         }
         async function responderPixParcial(driverId, aprovar, btn) {
@@ -4858,7 +4861,7 @@
             } else {
                 const recsDe = d => state.receipts.filter(r => r.driver_id === d.id);
                 const pendDe = d => { const rs = recsDe(d), u = rs[rs.length - 1]; return u && !u.confirmed_at && !u.rejected_at ? u : null; };
-                const parcPendDe = d => d.pix_extra && d.pix_extra.parcial_pendente && Number(d.pix_extra.parcial_pendente.valor) > 0 ? d.pix_extra.parcial_pendente : null;
+                const parcPendDe = d => !(Date.now() > Date.parse(d.pix_due_at)) && d.pix_extra && d.pix_extra.parcial_pendente && Number(d.pix_extra.parcial_pendente.valor) > 0 ? d.pix_extra.parcial_pendente : null;
                 const ordem = d => parcPendDe(d) ? 0 : d.payment_status === 'Em atraso' ? 1 : pendDe(d) ? 2 : 3;
                 const lista = [...state.drivers].sort((a, b) => ordem(a) - ordem(b) || String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
                 drvTbody.innerHTML = lista.map(d => {
@@ -5889,14 +5892,17 @@
             const principal = r2(venc.reduce((t, c) => t + c.remaining, 0));
             let multa = 0, juros = 0, diasMax = 0;
             const itens = [];
-            venc.forEach(c => {
-                if (ehLinhaEncargo(c.h.description)) return;
+            let acumulado = 0;
+            al.charges.forEach(c => {
+                if (c.remaining <= 0.005) return;
+                acumulado = r2(acumulado + c.remaining);
+                if (!c.h.due_at || Date.parse(c.h.due_at) >= ref || ehLinhaEncargo(c.h.description)) return;
                 const enc = calcEncargosAtraso(c.remaining, c.h.due_at, ref, { ...cfg, sem_multa: multaTags.has(String(c.h.id)) });
                 if (enc.encargos > 0.005) {
                     multa = r2(multa + enc.multa);
                     juros = r2(juros + enc.juros);
                     if (enc.dias > diasMax) diasMax = enc.dias;
-                    itens.push({ id: c.h.id, sent_at: c.h.sent_at, due_at: c.h.due_at, principal: c.remaining, ...enc });
+                    itens.push({ acumulado, id: c.h.id, sent_at: c.h.sent_at, due_at: c.h.due_at, principal: c.remaining, ...enc });
                 }
             });
             const encargos = r2(multa + juros);
