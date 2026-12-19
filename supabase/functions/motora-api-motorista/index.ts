@@ -189,4 +189,22 @@ export async function atender(req: Request, admin: SupabaseClient) {
 const chaves = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || chaves.default || Object.values(chaves)[0] as string,
   { auth: { persistSession: false, autoRefreshToken: false } });
-Deno.serve(req => atender(req, admin));
+
+// Lista por função. Chamadas servidor a servidor continuam exigindo autenticação.
+const origens = Deno.env.get("MOTORISTA_ORIGENS")?.split(",").map(s => s.trim()).filter(Boolean);
+Deno.serve(async (req: Request) => {
+  const origem = req.headers.get("origin");
+  if (origens?.length && origem !== null && !origens.includes(origem)) {
+    return new Response(null, { status: 403, headers: { "Cache-Control": "no-store", Vary: "Origin" } });
+  }
+  const resposta = await atender(req, admin);
+  resposta.headers.set("Cache-Control", "no-store");
+  resposta.headers.set("X-Content-Type-Options", "nosniff");
+  if (origens?.length) {
+    resposta.headers.append("Vary", "Origin");
+    resposta.headers.delete("Access-Control-Allow-Origin");
+    if (origem) resposta.headers.set("Access-Control-Allow-Origin", origem);
+  }
+  if ([401, 403, 429].includes(resposta.status)) console.warn("motorista.acesso", resposta.status);
+  return resposta;
+});

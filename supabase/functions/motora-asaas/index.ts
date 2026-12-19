@@ -258,8 +258,8 @@ async function cobrarTodos() {
         }
       }
     } catch (e) {
-      out.push({ motorista: d.name, erro: String((e as Error).message || e) });
-      await avisar({ type: "master_alert", title: `Asaas: erro na cobrança de ${d.name}`, body: String((e as Error).message || e).slice(0, 180), url: "/" });
+      out.push({ motorista: d.name, erro: "Não foi possível concluir a operação. Confira o status antes de tentar novamente." });
+      await avisar({ type: "master_alert", title: `Asaas: erro na cobrança de ${d.name}`, body: "Confira a cobrança no painel antes de tentar novamente.", url: "/" });
     }
   }
   return out;
@@ -390,7 +390,7 @@ async function atualizarPixRestante(id: string, recibo: string | null, banco?: E
     if (banco) await avisar({ type: "master_alert", title: `${nome} pagou parte (${brl(valor)})`, body: `Falta ${brl(restante)}. Pix disponível no app.`, url: "/" });
     return { ok: true, restante, novoQrCriado: !ativo };
   } catch (e) {
-    console.error("Pix restante", id, e);
+    console.error("asaas.pix_restante.falha");
     if (banco?.recibo || (recibo && recibo !== "reaberto")) await avisar({ type:"driver_alert", driver_id:id, receipt_id:banco?.recibo || recibo, title:"Pagamento confirmado", body:"Recebemos o pagamento. Confira o saldo com a locadora.", url:"/?aba=pagamento" });
     await avisar({ type: "master_alert", title: `${nome}: erro ao atualizar Pix`, body: `Confira o saldo e gere manualmente o Pix do restante${restante ? " de " + brl(restante) : ""}. Os pagamentos foram mantidos.`, url: "/" });
     return { ok: false, restante };
@@ -526,7 +526,7 @@ async function preparar() {
   const chaves: string[] = (ks?.data ?? []).map((k: Extra) => limpa(k.key));
   const salva = await secret("asaas_chave_pix");
   const token = await secret("asaas_webhook_token");
-  if (!token) throw new Error("Falta o token do aviso de pagamento.");
+  if (!token?.trim()) throw new Error("Falta o token do aviso de pagamento.");
   const url = `${Deno.env.get("SUPABASE_URL")}/functions/v1/motora-asaas`;
   const conta = await asaas("GET", "/myAccount/commercialInfo"); // o Asaas exige um e-mail para avisar falhas na fila: usa o da própria conta
   const corpo = { name: "MOTORA", url, email: conta.email, enabled: true, interrupted: false, apiVersion: 3, authToken: token, sendType: "SEQUENTIALLY", events: ["PAYMENT_RECEIVED"] };
@@ -541,26 +541,27 @@ async function preparar() {
   return { ok: true, chave_pix_ok: chave, webhook_ok: true, ambiente, mensagem };
 }
 
-Deno.serve(async (req) => {
+async function processar(req: Request) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ error: "Use POST" }, 405);
   try {
-    const body = await req.json().catch(() => ({}));
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "Dados inválidos" }, 400);
     // 1) o Asaas avisando que o pagamento caiu
     const wTok = req.headers.get("asaas-access-token");
     if (wTok !== null) {
-      if (wTok !== (await secret("asaas_webhook_token"))) return json({ error: "proibido" }, 403);
+      if (!wTok.trim() || wTok !== (await secret("asaas_webhook_token"))) return json({ error: "proibido" }, 403);
       if (["PAYMENT_RECEIVED", "PAYMENT_CONFIRMED"].includes(body.event) && body.payment) {
-        const out = await pagamentoRecebido(body.payment);
-        console.log("asaas webhook", JSON.stringify(out));
+        await pagamentoRecebido(body.payment);
       }
       return json({ received: true }); // o Asaas só precisa do "200"
     }
     // 2) ações do app (motorista ou administrador) e do banco (cron)
     if (body.acao === "pix_parcial") {
-      try { return await pixParcialMotorista(req, body); } catch (e) { return json({ ok: false, error: String((e as Error).message || e) }); }
+      try { return await pixParcialMotorista(req, body); } catch (e) { return json({ ok: false, error: "Não foi possível concluir a operação. Confira o status antes de tentar novamente." }); }
     }
     if (body.acao === "autorizar_parcial") {
-      try { return await autorizarParcial(req, body); } catch (e) { return json({ ok: false, error: String((e as Error).message || e) }); }
+      try { return await autorizarParcial(req, body); } catch (e) { return json({ ok: false, error: "Não foi possível concluir a operação. Confira o status antes de tentar novamente." }); }
     }
     const cronTok = req.headers.get("x-cron-token");
     const doBanco = !!cronTok && cronTok === (await secret("cron_token"));
@@ -568,7 +569,7 @@ Deno.serve(async (req) => {
       return json(await atualizarPixRestante(body.driver_id, body.recibo));
     }
     if (body.acao === "preparar" && (doBanco || await ehMaster(req))) {
-      try { return json(await preparar()); } catch (e) { return json({ ok: false, error: String((e as Error).message || e) }); }
+      try { return json(await preparar()); } catch (e) { return json({ ok: false, error: "Não foi possível concluir a operação. Confira o status antes de tentar novamente." }); }
     }
     if (body.acao === "regenerar_saldo" && body.driver_id && await ehMaster(req)) {
       return json(await atualizarPixRestante(body.driver_id, "reaberto"));
@@ -581,13 +582,32 @@ Deno.serve(async (req) => {
         const out = [];
         for (const drv of list ?? []) { const r = await atualizarQrAtrasoMotorista(drv, cfg, !body.automatico); if (r) out.push(r); }
         return json({ ok: true, out });
-      } catch (e) { return json({ ok: false, error: String((e as Error).message || e) }); }
+      } catch (e) { return json({ ok: false, error: "Não foi possível concluir a operação. Confira o status antes de tentar novamente." }); }
     }
     if (!doBanco) return json({ error: "proibido" }, 403);
-    if (body.acao === "cobrar") { const out = await cobrarTodos(); console.log("asaas cobrar", JSON.stringify(out)); return json({ ok: true, out }); }
+    if (body.acao === "cobrar") { const out = await cobrarTodos(); return json({ ok: true, out }); }
     return json({ error: "ação desconhecida" }, 400);
   } catch (e) {
-    console.error(e);
-    return json({ ok: false, error: String(e) }, 500);
+    console.error("asaas.operacao.falha");
+    return json({ ok: false, error: "Serviço temporariamente indisponível." }, 500);
   }
+}
+
+// Lista por função. Chamadas servidor a servidor continuam exigindo autenticação.
+const origens = Deno.env.get("ASAAS_ORIGENS")?.split(",").map(s => s.trim()).filter(Boolean);
+Deno.serve(async (req: Request) => {
+  const origem = req.headers.get("origin");
+  if (origens?.length && origem !== null && !origens.includes(origem)) {
+    return new Response(null, { status: 403, headers: { "Cache-Control": "no-store", Vary: "Origin" } });
+  }
+  const resposta = await processar(req);
+  resposta.headers.set("Cache-Control", "no-store");
+  resposta.headers.set("X-Content-Type-Options", "nosniff");
+  if (origens?.length) {
+    resposta.headers.append("Vary", "Origin");
+    resposta.headers.delete("Access-Control-Allow-Origin");
+    if (origem) resposta.headers.set("Access-Control-Allow-Origin", origem);
+  }
+  if ([401, 403, 429].includes(resposta.status)) console.warn("asaas.acesso", resposta.status);
+  return resposta;
 });

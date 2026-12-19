@@ -1035,7 +1035,7 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 218: saudar()
 225: responderAudio()
 
-## supabase/functions/motora-api-motorista/index.ts (193 linhas)
+## supabase/functions/motora-api-motorista/index.ts (211 linhas)
 
 17: json()
 20: erro()
@@ -1050,7 +1050,7 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 105: resposta()
 161: aviso()
 
-## supabase/functions/motora-asaas/index.ts (594 linhas)
+## supabase/functions/motora-asaas/index.ts (614 linhas)
 
 23: serviceKey()
 29: getAtrasoConfig()
@@ -1085,13 +1085,14 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 477: autorizarParcial()
 523: preparar()
 524: limpa()
-559: acao "pix_parcial"
-562: acao "autorizar_parcial"
-567: acao "pix_restante"
-570: acao "preparar"
-573: acao "regenerar_saldo"
-576: acao "atualizar_atraso"
-587: acao "cobrar"
+544: processar()
+560: acao "pix_parcial"
+563: acao "autorizar_parcial"
+568: acao "pix_restante"
+571: acao "preparar"
+574: acao "regenerar_saldo"
+577: acao "atualizar_atraso"
+588: acao "cobrar"
 
 ## supabase/functions/motora-assinatura/index.ts (542 linhas)
 
@@ -1450,3 +1451,4 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 - supabase/2026-12-16-api-motorista.sql: Muse pessoal: a chave em texto só sai na resposta de geração.
 - supabase/2026-12-16-auditoria-financeiro.sql: Só novos eventos acionam o cálculo. Não há baixa retroativa.
 - supabase/2026-12-16-pix-restante.sql: Webhooks RECEIVED e CONFIRMED podem chegar juntos. Encargos e recibo
+- supabase/2026-12-17-validade-api-motorista.sql: Validade de 90 dias para chaves de motorista, inclusive as atuais a partir da migração.
