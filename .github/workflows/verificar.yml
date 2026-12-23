@@ -31,8 +31,12 @@ jobs:
         run: node .github/scripts/teste-sintaxe-funcoes.mjs
       - name: Teste do recibo (vai ao motorista quando o pagamento é confirmado, mesmo com a IA desligada)
         run: node .github/scripts/teste-recibo.mjs
+      - name: Senhas vazadas por prefixo e CORS
+        run: node .github/scripts/teste-hibp-cors.mjs && node .github/scripts/teste-senha-voluntaria.mjs
       - name: Proteções da API do motorista e do webhook Asaas
         run: node .github/scripts/teste-protecao-api.mjs
+      - name: Selo de pagamento parcial (somente exibição)
+        run: node .github/scripts/teste-pg-parcial.mjs
       - name: Pix do restante após pagamento parcial
         run: node .github/scripts/teste-pix-restante.mjs
       - name: API individual do motorista

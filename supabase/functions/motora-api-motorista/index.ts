@@ -1,5 +1,6 @@
 // Muse pessoal: a única escrita é o controle de uso da chave. Nunca aceitar
 // o motorista pela URL, retornar linhas inteiras, registrar o pedido ou a chave.
+import { origensMotora, protegerOrigem } from "../_shared/origens.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.45.4";
 import { Buffer } from "node:buffer";
 import QRCode from "npm:qrcode@1.5.4";
@@ -233,21 +234,10 @@ const chaves = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || chaves.default || Object.values(chaves)[0] as string,
   { auth: { persistSession: false, autoRefreshToken: false } });
 
-// Lista por função. Chamadas servidor a servidor continuam exigindo autenticação.
-const origens = Deno.env.get("MOTORISTA_ORIGENS")?.split(",").map(s => s.trim()).filter(Boolean);
+// Origem padrão verificada do MOTORA e overrides HTTPS exatos; servidor-a-servidor continua autenticado.
+const proteger = protegerOrigem(origensMotora(Deno.env.get("MOTORISTA_ORIGENS") || ""), req => atender(req, admin));
 Deno.serve(async (req: Request) => {
-  const origem = req.headers.get("origin");
-  if (origens?.length && origem !== null && !origens.includes(origem)) {
-    return new Response(null, { status: 403, headers: { "Cache-Control": "no-store", Vary: "Origin" } });
-  }
-  const resposta = await atender(req, admin);
-  resposta.headers.set("Cache-Control", "no-store");
-  resposta.headers.set("X-Content-Type-Options", "nosniff");
-  if (origens?.length) {
-    resposta.headers.append("Vary", "Origin");
-    resposta.headers.delete("Access-Control-Allow-Origin");
-    if (origem) resposta.headers.set("Access-Control-Allow-Origin", origem);
-  }
+  const resposta = await proteger(req);
   if ([401, 403, 429].includes(resposta.status)) console.warn("motorista.acesso", resposta.status);
   return resposta;
 });

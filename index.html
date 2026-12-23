@@ -3433,16 +3433,18 @@
             e.preventDefault();
             const atual = document.getElementById('senhaAtual').value, nova = document.getElementById('senhaNova').value, nova2 = document.getElementById('senhaNova2').value;
             if (!atual) return senhaErro('Digite a sua senha atual.');
-            if (nova.length < 6) return senhaErro('A nova senha precisa ter pelo menos 6 letras ou números.');
+            if (nova.length < 10 || new TextEncoder().encode(nova).length>72 || !/[A-Za-z]/.test(nova) || !/[^A-Za-z]/.test(nova)) return senhaErro('Escolha uma senha de pelo menos 10 caracteres, com letras e números ou símbolos.');
             if (nova !== nova2) return senhaErro('As duas novas senhas não são iguais.');
             if (nova === atual) return senhaErro('A nova senha precisa ser diferente da atual.');
             if (DEMO || state.viewingAs || !state.user) return;
             const form = e.target; setBusy(form, true);
             try {
+                const pre=await chamarAcesso({acao:'validar_nova',email:state.user.email,codigo:atual,nova,confirmacao:nova2});
+                if(!pre.ok)return senhaErro(pre.error||'Não foi possível verificar a senha.');
                 const { error: e1 } = await sb.auth.signInWithPassword({ email: state.user.email, password: atual }); // confere a senha atual
                 if (e1) { senhaErro(/Invalid login/i.test(e1.message || '') ? 'A senha atual está errada.' : friendlyError(e1)); return; }
                 const { error: e2 } = await sb.auth.updateUser({ password: nova });
-                if (e2) { senhaErro(/different|same/i.test(e2.message || '') ? 'A nova senha precisa ser diferente da atual.' : /weak|short|least/i.test(e2.message || '') ? 'Senha fraca. Use pelo menos 6 letras ou números.' : friendlyError(e2)); return; }
+                if (e2) { senhaErro(/different|same/i.test(e2.message || '') ? 'A nova senha precisa ser diferente da atual.' : /weak|short|least/i.test(e2.message || '') ? 'Senha fraca. Use pelo menos 10 caracteres com letras e números ou símbolos.' : friendlyError(e2)); return; }
                 fecharSenha();
                 showToast('Senha trocada! Use a nova senha no próximo login.');
             } catch (err) { senhaErro(friendlyError(err)); }
@@ -4050,15 +4052,14 @@
 
             const payBadge = document.getElementById('paymentBadgeContainer');
             const statusText = document.getElementById('drvPayStatusText');
-            if (driver.payment_status !== 'Em atraso') {
-                payBadge.innerHTML = `<span class="px-3 py-1 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 font-bold text-xs rounded-full flex items-center gap-1.5"><i class="fa-solid fa-circle-check"></i> Em dia</span>`;
-                statusText.className = "px-3 py-1 text-xs font-bold rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300";
-                statusText.innerText = "Em dia";
-            } else {
-                payBadge.innerHTML = `<span class="px-3 py-1 bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300 font-bold text-xs rounded-full flex items-center gap-1.5"><i class="fa-solid fa-triangle-exclamation"></i> Em atraso</span>`;
-                statusText.className = "px-3 py-1 text-xs font-bold rounded-full bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300";
-                statusText.innerText = "Em atraso";
-            }
+            const selo = seloPagamento(driver);
+            const cor = selo.atraso ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300'
+                : selo.parcial ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+                : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300';
+            const icone = selo.atraso ? 'fa-triangle-exclamation' : selo.parcial ? 'fa-clock' : 'fa-circle-check';
+            payBadge.innerHTML = `<span class="px-3 py-1 ${cor} font-bold text-xs rounded-full flex items-center gap-1.5"><i class="fa-solid ${icone}"></i> ${selo.texto}</span>`;
+            statusText.className = "px-3 py-1 text-xs font-bold rounded-full " + cor;
+            statusText.innerText = selo.texto;
 
             showContractDoc(contractDocShown || 'contrato');
             renderCnhBanner();
@@ -5048,7 +5049,8 @@
                     const c30 = contrato30Info(contratoEnc, d);
                     const atraso = d.payment_status === 'Em atraso';
                     const temPix = !!(d.pix_code || d.pix_qr_path || parsePixKey(d.pix_link));
-                    const sit = contratoEnc ? ['aviso', 'Encerrado'] : atraso ? ['ruim', 'Em atraso'] : pend ? ['aviso', 'Pix a conferir'] : ['bom', 'Em dia'];
+                    const selo = seloPagamento(d);
+                    const sit = contratoEnc ? ['aviso', 'Encerrado'] : selo.parcial ? [atraso ? 'ruim' : 'aviso', selo.texto] : atraso ? ['ruim', 'Em atraso'] : pend ? ['aviso', 'Pix a conferir'] : ['bom', 'Em dia'];
                     const vence = contratoEnc ? `Contrato encerrado em ${fmtDate(contratoEnc.data)}` : d.pix_due_at ? (atraso ? 'Pix atual vence ' : 'Próximo Pix vence ') + fmtDue(d.pix_due_at, true) : 'Nenhum Pix enviado';
                     const wa = waLink(d.phone || d.phone2);
                     const principal = pendParc
@@ -8613,6 +8615,14 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
             });
             return { charges, pays };
         }
+
+        // Selo apenas visual. Rateio por cobrança (não total histórico nem pedido de Pix parcial).
+        function seloPagamento(d) {
+            const atraso = d.payment_status === 'Em atraso';
+            const parcial = allocatePix(d.id).charges.some(c =>
+                !c.h.encargo_de && !ehLinhaEncargo(c.h.description) && c.paid > 0.005 && c.remaining > 0.005);
+            return { parcial, atraso, texto: parcial ? (atraso ? 'PG parcial · Em atraso' : 'PG parcial') : (atraso ? 'Em atraso' : 'Em dia') };
+        }
         function reciboData(id) {
             const r = state.receipts.find(x => x.id === id);
             if (!r) return null;
@@ -9272,7 +9282,8 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
             const paidEarlier = !last && cur && cur.remaining <= 0.005 && cur.paidBy.length;
             if (paidEarlier) last = cur.paidBy[cur.paidBy.length - 1].r;
             const late = d.payment_status === 'Em atraso';
-            let html = `<div class="text-xs text-gray-500 dark:text-gray-400">${veh ? esc(veh.model) + ' · ' + esc(veh.plate) + ' · ' : ''}<span class="font-semibold ${late ? 'text-red-600' : 'text-emerald-600'}">${esc(d.payment_status || 'Em dia')}</span></div>`;
+            const selo = seloPagamento(d);
+            let html = `<div class="text-xs text-gray-500 dark:text-gray-400">${veh ? esc(veh.model) + ' · ' + esc(veh.plate) + ' · ' : ''}<span class="font-semibold ${late ? 'text-red-600' : selo.parcial ? 'text-amber-600' : 'text-emerald-600'}">${esc(selo.parcial ? selo.texto : d.payment_status || 'Em dia')}</span></div>`;
             if (hasPix) {
                 html += `<div class="mt-3 p-4 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 space-y-1">
                     <p class="text-xs font-semibold uppercase text-emerald-700 dark:text-emerald-300">Pix enviado</p>

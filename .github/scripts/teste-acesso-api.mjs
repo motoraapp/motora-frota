@@ -6,11 +6,13 @@ const atender=carregar('supabase/functions/motora-acesso/index.ts');
 const loginAs=carregar('supabase/functions/motora-login-as/index.ts');
 const id='00000000-0000-0000-0000-000000000001',master='00000000-0000-0000-0000-000000000002';
 let updates=0,claims=0,troca=0,finalizacoes=[],consumida=false,erroAuth=false,perfilPendente=true,adminRole='master',removido=false,links=0;
-let chamada=[];
+let chamada=[], vazamento='ok', hCalls=0;
+const checarMock=async()=>{hCalls++;chamada.push('hibp');return vazamento;};
 const admin={rpc:async(nome,p)=>{
- chamada.push(nome);
+ chamada.push(nome+(nome==='motora_validar_temporario'?(p.p_consumir?':consumir':':validar'):''));
  if(nome==='motora_validar_temporario'){
   if(p.p_codigo!=='123456'&&p.p_codigo!=='A000000000000001')return {data:null};
+  if(consumida)return {data:null};
   if(!p.p_consumir)return {data:{ok:true}};
   if(consumida)return {data:null};consumida=true;claims++;return {data:{driver_id:id,claim:'c'}};
  }
@@ -25,9 +27,9 @@ const admin={rpc:async(nome,p)=>{
  generateLink:async()=>{links++;return {data:{properties:{hashed_token:'simulado'}}};}}}};
 const provar=async(email,p,uid)=>email==='motorista@teste.invalid'&&p==='senha-antiga'&&uid===id;
 const req=(b,t='')=>new Request('https://teste.invalid',{method:'POST',headers:{'Content-Type':'application/json',...(t?{Authorization:'Bearer '+t}:{})},body:JSON.stringify(b)});
-const chamar=(b,t='')=>atender(req(b,t),admin,provar);
-assert.equal((await atender(new Request('https://teste.invalid'),admin,provar)).status,405);
-assert.equal((await atender(new Request('https://teste.invalid',{method:'OPTIONS'}),admin,provar)).status,204);
+const chamar=(b,t='')=>atender(req(b,t),admin,provar,checarMock);
+assert.equal((await atender(new Request('https://teste.invalid'),admin,provar,checarMock)).status,405);
+assert.equal((await atender(new Request('https://teste.invalid',{method:'OPTIONS'}),admin,provar,checarMock)).status,204);
 assert.equal((await chamar({acao:'verificar',email:'x',codigo:'123456'})).headers.get('cache-control'),'no-store');
 assert.equal(updates,0);assert.equal(claims,0);
 assert.equal((await chamar({acao:'verificar',email:'x',codigo:'999999'})).status,400);
@@ -35,7 +37,12 @@ const payload={acao:'ativar',email:'x',codigo:'123456',nova:'NovaSenha123',confi
 assert.equal((await chamar({...payload,nova:'123456',confirmacao:'123456'})).status,400);
 assert.equal((await chamar({...payload,confirmacao:'diferente'})).status,400);
 assert.equal(claims,0);
+vazamento='indisponivel';assert.equal((await chamar(payload)).status,503);assert.equal(claims,0);assert.equal(updates,0);assert.deepEqual(chamada.slice(-2),['motora_validar_temporario:validar','hibp']);
+vazamento='vazada';assert.equal((await chamar(payload)).status,400);assert.equal(claims,0);assert.equal(updates,0);
+const preH=hCalls;assert.equal((await chamar({...payload,codigo:'999999'})).status,400);assert.equal(hCalls,preH);
+vazamento='ok';
 assert.equal((await chamar(payload)).status,200);assert.equal(updates,1);assert.equal(claims,1);assert.deepEqual(finalizacoes,[true]);
+assert.deepEqual(chamada.slice(-4),['motora_validar_temporario:validar','hibp','motora_validar_temporario:consumir','motora_finalizar_temporario']);
 assert.equal((await chamar(payload)).status,400);assert.equal(updates,1);
 consumida=false;erroAuth=true;
 const falha=await chamar({...payload,acao:'recuperar',codigo:'a000-0000-0000-0001'});
@@ -45,6 +52,14 @@ erroAuth=false;
 const ex={...payload,acao:'trocar_existente',codigo:'senha-antiga'};
 assert.equal((await chamar(ex)).status,400);
 assert.equal((await chamar({...ex,codigo:'senha-errada'},'token-driver')).status,400);assert.equal(troca,0);
+vazamento='indisponivel';assert.equal((await chamar(ex,'token-driver')).status,503);assert.equal(troca,0);assert.equal(updates,2);
+vazamento='vazada';assert.equal((await chamar(ex,'token-driver')).status,400);assert.equal(troca,0);assert.equal(updates,2);
+assert.equal((await chamar({...ex,acao:'validar_nova'},'token-driver')).status,400);assert.equal(troca,0);assert.equal(updates,2);
+vazamento='ok';
+assert.equal((await chamar({...ex,acao:'validar_nova'})).status,400);
+assert.equal((await chamar({...ex,acao:'validar_nova',codigo:'errada'},'token-driver')).status,400);
+assert.equal((await chamar({...ex,acao:'validar_nova'},'token-driver')).status,200);
+assert.equal(troca,0);assert.equal(updates,2);
 assert.equal((await chamar(ex,'token-driver')).status,200);assert.equal(troca,1);assert.equal(updates,3);
 // Master não consegue emitir magiclink de motorista pendente; ação existente normal após troca.
 assert.equal((await loginAs(req({driver_id:id},'token-driver'),admin)).status,403);

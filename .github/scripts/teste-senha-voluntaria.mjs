@@ -1,0 +1,15 @@
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const s=readFileSync('index.html','utf8');
+const code=s.slice(s.indexOf('async function salvarSenha('),s.indexOf('// LÓGICA DE LOGIN'));
+const E={senhaAtual:{value:'SenhaAtual123'},senhaNova:{value:'NovaSenha123'},senhaNova2:{value:'NovaSenha123'}};
+const state={user:{email:'motorista@teste.invalid'},viewingAs:false};let chamadas=[],status='ok',msg='';
+const verificar=async b=>{chamadas.push('verificar');assert.equal(b.acao,'validar_nova');assert.equal(b.codigo,E.senhaAtual.value);assert.equal(b.nova,E.senhaNova.value);return status==='ok'?{ok:true}:{ok:false,error:status};};
+const sb={auth:{signInWithPassword:async()=>{chamadas.push('entrar');return {error:null};},updateUser:async()=>{chamadas.push('alterar');return {error:null};}}};
+const salvar=Function('document','state','DEMO','chamarAcesso','sb','senhaErro','setBusy','friendlyError','fecharSenha','showToast',code+'\nreturn salvarSenha;')({getElementById:id=>E[id]},state,false,verificar,sb,v=>msg=v,()=>{},e=>e.message,()=>{},()=>{});
+const e={preventDefault(){},target:{}};
+status='indisponível';await salvar(e);assert.deepEqual(chamadas,['verificar']);assert.equal(msg,'indisponível');
+chamadas=[];status='vazada';await salvar(e);assert.deepEqual(chamadas,['verificar']);assert.equal(msg,'vazada');
+chamadas=[];status='ok';E.senhaNova2.value='diferente';await salvar(e);assert.deepEqual(chamadas,[]);
+E.senhaNova2.value=E.senhaNova.value;await salvar(e);assert.deepEqual(chamadas,['verificar','entrar','alterar']);
+console.log('ok: troca voluntária só passa ao Auth depois de HIBP válido, sem signIn ou update na falha');

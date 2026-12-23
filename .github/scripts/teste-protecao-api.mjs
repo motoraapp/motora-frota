@@ -17,19 +17,21 @@ function carregar(nome, token, lista = origem) {
     },
     rpc: () => ({ data: { limite: true } })
   };
-  const codigo = readFileSync('supabase/functions/motora-' + nome + '/index.ts','utf8')
+  const codigo = (['origens','senha-vazada'].map(n=>readFileSync('supabase/functions/_shared/'+n+'.ts','utf8')).join('\n')+'\n'+readFileSync('supabase/functions/motora-' + nome + '/index.ts','utf8'))
     .replace(/^import .*$/gm,'').replace(/^export /gm,'');
   Function('Deno','createClient','console','fetch',stripTypeScriptTypes(codigo))(
     Deno, () => db, { log: registrar, warn: registrar, error: registrar }, () => { throw Error('sem rede') });
   return (method, headers = {}, body) => atender(new Request('https://teste.invalid', { method, headers, body }));
 }
-for (const nome of ['asaas','api-motorista']) {
+for (const nome of ['asaas','api-motorista','acesso','login-as']) {
   const servir = carregar(nome);
   assert.equal((await servir('OPTIONS',{origin:'https://outro.example'})).status,403);
   const permitido = await servir('OPTIONS',{origin:origem});
   assert.equal(permitido.headers.get('access-control-allow-origin'),origem);
   assert.equal(permitido.headers.get('cache-control'),'no-store');
-  assert.equal((await carregar(nome,null,'')('OPTIONS')).headers.get('access-control-allow-origin'),'*');
+  assert.equal((await carregar(nome,null,'')('OPTIONS')).headers.get('access-control-allow-origin'),null);
+  assert.equal((await carregar(nome,null,'')('OPTIONS',{origin:'https://motoraapp.github.io'})).headers.get('access-control-allow-origin'),'https://motoraapp.github.io');
+  assert.equal((await carregar(nome,null,'*')('OPTIONS',{origin:'https://fora.test'})).status,403);
 }
 const api = carregar('api-motorista');
 assert.equal((await api('GET')).status,401);

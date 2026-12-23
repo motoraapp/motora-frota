@@ -1,6 +1,8 @@
 // Credencial provisória de motoristas. Nunca registra código, senha ou corpo do pedido.
 // Sem sessão até a senha pessoal ser criada; o Auth guarda uma senha aleatória no cadastro.
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.45.4";
+import { origensMotora, protegerOrigem } from "../_shared/origens.ts";
+import { senhaNaoVazada, type EstadoSenha } from "../_shared/senha-vazada.ts";
 const headers = {"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods":"POST, OPTIONS","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 const json = (d:object,status=200) => Response.json(d,{status,headers});
@@ -9,7 +11,7 @@ const falha = () => json({ok:false,error:"Não foi possível concluir. Tente ent
 function senhaValida(s:unknown,c:string) {
   return typeof s==="string" && s.length>=10 && new TextEncoder().encode(s).length<=72 && /[A-Za-z]/.test(s) && /[^A-Za-z]/.test(s) && s!==c;
 }
-export async function atender(req:Request,admin:SupabaseClient,provarSenha:(email:string,senha:string,id:string)=>Promise<boolean>) {
+export async function atender(req:Request,admin:SupabaseClient,provarSenha:(email:string,senha:string,id:string)=>Promise<boolean>,verificarVazamento:(s:string)=>Promise<EstadoSenha>=senhaNaoVazada) {
   if(req.method==="OPTIONS") return new Response(null,{status:204,headers});
   if(req.method!=="POST") return json({ok:false,error:"Use POST."},405);
   try {
@@ -20,15 +22,21 @@ export async function atender(req:Request,admin:SupabaseClient,provarSenha:(emai
       tamanho+=value.byteLength; if(tamanho>4096){await reader.cancel();return invalido();}chunks.push(value);}
     const bytes=new Uint8Array(tamanho); let offset=0; for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
     let b:any; try{b=JSON.parse(new TextDecoder().decode(bytes));}catch{return invalido();}
-    if(!b || typeof b!=="object" || Array.isArray(b) || !["verificar","ativar","recuperar","trocar_existente"].includes(b.acao)
+    if(!b || typeof b!=="object" || Array.isArray(b) || !["verificar","ativar","recuperar","trocar_existente","validar_nova"].includes(b.acao)
       || typeof b.email!=="string" || b.email.length>254 || typeof b.codigo!=="string") return invalido();
-    const existente=b.acao==="trocar_existente";
+    const voluntaria=b.acao==="validar_nova";
+    const existente=b.acao==="trocar_existente"||voluntaria;
     const primeiro=b.acao==="verificar"||b.acao==="ativar";
     const codigo=primeiro||existente?b.codigo:b.codigo.replace(/[\s-]/g,"").toUpperCase();
     if(codigo.length<6 || new TextEncoder().encode(codigo).length>72) return invalido();
     const alterar=b.acao!=="verificar";
     if(alterar && (!senhaValida(b.nova,codigo) || b.nova!==b.confirmacao))
       return json({ok:false,error:"Escolha uma senha diferente do código, de 10 a 72 bytes, com letras e números ou símbolos, e confirme igual."},400);
+    const checagem=async()=>{
+      const v=await verificarVazamento(b.nova);
+      return v==="ok"?null:v==="vazada"?json({ok:false,error:"Essa senha já apareceu em vazamentos. Escolha outra."},400):
+        json({ok:false,error:"Não foi possível verificar a segurança da senha agora. Tente novamente em instantes."},503);
+    };
     let data:any,error:any;
     if(existente){
       const token=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
@@ -36,13 +44,21 @@ export async function atender(req:Request,admin:SupabaseClient,provarSenha:(emai
       const sessao=await admin.auth.getUser(token);
       const u=sessao.data?.user;
       if(sessao.error||!u?.email||!(await provarSenha(u.email,codigo,u.id)))return invalido();
+      const vazamento=await checagem();if(vazamento)return vazamento;
+      if(voluntaria)return json({ok:true});
       ({data,error}=await admin.rpc("motora_reivindicar_troca_existente",{p_driver:u.id}));
     }else{
-      ({data,error}=await admin.rpc("motora_validar_temporario",{p_email:b.email.trim().toLowerCase(),p_tipo:primeiro?"primeiro":"recuperacao",p_codigo:codigo,p_consumir:alterar}));
+      const parametros={p_email:b.email.trim().toLowerCase(),p_tipo:primeiro?"primeiro":"recuperacao",p_codigo:codigo};
+      ({data,error}=await admin.rpc("motora_validar_temporario",{...parametros,p_consumir:false}));
+      if(error)return falha();
+      if(data?.ok!==true)return invalido();
+      if(!alterar)return json({ok:true});
+      // Consulta antes de consumir: erro de rede ou senha vazada mantém a credencial disponível.
+      const vazamento=await checagem();if(vazamento)return vazamento;
+      ({data,error}=await admin.rpc("motora_validar_temporario",{...parametros,p_consumir:true}));
     }
     if(error) return falha();
     if(!data) return invalido();
-    if(!alterar) return data.ok===true?json({ok:true}):invalido();
     if(!data.driver_id || !data.claim) return falha();
     // Consumida antes da chamada de Auth; uma tentativa não pode ser reutilizada.
     let ok=false;
@@ -65,4 +81,4 @@ async function provarSenha(email:string,senha:string,id:string){
   try {await cliente.auth.signOut({scope:"local"});}catch{/* Sessão apenas em memória. */}
   return true;
 }
-Deno.serve(req=>atender(req,admin,provarSenha));
+Deno.serve(protegerOrigem(origensMotora(Deno.env.get("ACESSO_ORIGENS")||""), req=>atender(req,admin,provarSenha)));

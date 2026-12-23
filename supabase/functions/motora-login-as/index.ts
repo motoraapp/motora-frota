@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.45.4";
+import { origensMotora, protegerOrigem } from "../_shared/origens.ts";
 const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type",
  "Access-Control-Allow-Methods":"POST, OPTIONS","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 const json=(b:object,status=200)=>Response.json(b,{status,headers});
@@ -29,4 +30,4 @@ export async function atender(req:Request,admin:SupabaseClient){
 }
 const chaves=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")||"{}");
 const admin=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||chaves.default||Object.values(chaves)[0] as string,{auth:{persistSession:false,autoRefreshToken:false}});
-Deno.serve(req=>atender(req,admin));
+Deno.serve(protegerOrigem(origensMotora(Deno.env.get("LOGIN_AS_ORIGENS")||""), req=>atender(req,admin)));

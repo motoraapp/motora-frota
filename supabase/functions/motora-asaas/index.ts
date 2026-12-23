@@ -16,6 +16,7 @@
 // CUSTO MÍNIMO: nunca criar cliente, cobrança comum ou notificação do Asaas aqui; só QR estático, que é o que não tem tarifa.
 // Chaves (tabela app_secrets): asaas_key (colocada pelo dono), asaas_chave_pix (colada pelo dono), asaas_webhook_token (gerada pelo banco),
 // asaas_ambiente = 'sandbox' para testes (sem ela usa a conta de verdade).
+import { origensMotora, protegerOrigem } from "../_shared/origens.ts";
 import { carregarAtraso, consultarSaldo } from "../_shared/saldo.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { decodeBase64 } from "jsr:@std/encoding@1/base64";
@@ -593,21 +594,10 @@ async function processar(req: Request) {
   }
 }
 
-// Lista por função. Chamadas servidor a servidor continuam exigindo autenticação.
-const origens = Deno.env.get("ASAAS_ORIGENS")?.split(",").map(s => s.trim()).filter(Boolean);
+// Origem padrão verificada do MOTORA e overrides HTTPS exatos; servidor-a-servidor continua autenticado.
+const proteger = protegerOrigem(origensMotora(Deno.env.get("ASAAS_ORIGENS") || ""), req => processar(req));
 Deno.serve(async (req: Request) => {
-  const origem = req.headers.get("origin");
-  if (origens?.length && origem !== null && !origens.includes(origem)) {
-    return new Response(null, { status: 403, headers: { "Cache-Control": "no-store", Vary: "Origin" } });
-  }
-  const resposta = await processar(req);
-  resposta.headers.set("Cache-Control", "no-store");
-  resposta.headers.set("X-Content-Type-Options", "nosniff");
-  if (origens?.length) {
-    resposta.headers.append("Vary", "Origin");
-    resposta.headers.delete("Access-Control-Allow-Origin");
-    if (origem) resposta.headers.set("Access-Control-Allow-Origin", origem);
-  }
+  const resposta = await proteger(req);
   if ([401, 403, 429].includes(resposta.status)) console.warn("asaas.acesso", resposta.status);
   return resposta;
 });
