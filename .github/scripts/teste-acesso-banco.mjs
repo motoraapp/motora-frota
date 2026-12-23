@@ -1,0 +1,111 @@
+// PostgreSQL PGlite + pgcrypto real, sem dados ou serviços reais.
+import {createRequire} from 'node:module';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const req=createRequire(import.meta.url),{PGlite}=req('@electric-sql/pglite'),{pgcrypto}=req('@electric-sql/pglite/contrib/pgcrypto');
+const db=new PGlite({extensions:{pgcrypto}});
+const q=async(s,p=[]) => (await db.query(s,p)).rows;
+const val=async(s,p=[]) => Object.values((await q(s,p))[0])[0];
+const real='00000000-0000-0000-0000-000000000101',outro='00000000-0000-0000-0000-000000000102',demo='00000000-0000-0000-0000-000000000103',master='00000000-0000-0000-0000-000000000104';
+await db.exec(`create role anon;create role authenticated;create role service_role;
+create schema auth;create schema extensions;create extension pgcrypto schema extensions;
+create table auth.users(id uuid primary key,email text unique,encrypted_password text,banned_until timestamptz,deleted_at timestamptz);
+create table auth.sessions(id uuid primary key default gen_random_uuid(),user_id uuid);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
+create table public.profiles(id uuid primary key,role text,deleted_at timestamptz,pix_extra jsonb);
+create function public.is_master() returns boolean language sql as $$select current_setting('test.master',true)='yes'$$;
+create function public.master_create_driver(p_email text,p_password text,p_name text,p_vehicle uuid,p_pix_code text)
+returns uuid language plpgsql security definer as $$declare i uuid:=gen_random_uuid();begin
+ if public.is_master() is not true then raise exception 'master';end if;
+ insert into auth.users(id,email,encrypted_password) values(i,lower(p_email),extensions.crypt(p_password,extensions.gen_salt('bf',10)));
+ insert into public.profiles values(i,'driver',null,'{}');return i;end$$;
+grant execute on function public.master_create_driver(text,text,text,uuid,text) to authenticated;
+insert into auth.users(id,email,encrypted_password) values
+ ('${real}','real@teste.invalid','real-hash'),('${outro}','outro@teste.invalid','outro-hash'),
+ ('${demo}','demo@teste.invalid','demo-hash'),('${master}','master@teste.invalid','master-hash');
+insert into public.profiles values('${real}','driver',null,'{}'),('${outro}','driver',null,'{}'),
+ ('${demo}','driver',null,'{"muse_demonstracao":true}'),('${master}','master',null,'{}');
+insert into auth.sessions(user_id) values('${real}'),('${outro}'),('${master}');
+`);
+await db.exec(readFileSync('supabase/2026-12-23-primeiro-acesso.sql','utf8'));
+assert.equal(await val('select count(*) from motora_acesso_estado'),0);
+assert.equal(await val('select count(*) from auth.sessions'),3);
+await db.exec("select set_config('test.master','yes',false)");
+const novo=await val("select master_create_driver('novo@teste.invalid','123456','Novo',null,null)");
+assert.equal(await val("select encrypted_password=extensions.crypt('123456',encrypted_password) from auth.users where id=$1",[novo]),false);
+assert.equal(await val("select segredo_hash=extensions.crypt('123456',segredo_hash) from motora_acesso_temporarios where driver_id=$1",[novo]),true);
+assert.equal(await val("select expira_em between now()+interval '23 hours' and now()+interval '25 hours' from motora_acesso_temporarios where driver_id=$1",[novo]),true);
+assert.equal(await val("select motora_primeiro_pendente($1)",[novo]),true);
+assert.equal(await val("select banned_until>now()+interval '99 years' from auth.users where id=$1",[novo]),true);
+const validar=async(email,tipo,codigo,consume=false)=>await val("select motora_validar_temporario($1,$2,$3,$4)",[email,tipo,codigo,consume]);
+assert.equal(await validar('unknown@teste.invalid','primeiro','123456'),null);
+assert.deepEqual(await validar('novo@teste.invalid','primeiro','123456'),{ok:true});
+assert.equal(await val("select usado_em is null from motora_acesso_temporarios where driver_id=$1",[novo]),true);
+for(let i=0;i<5;i++)assert.equal(await validar('novo@teste.invalid','primeiro','999999'),null);
+assert.equal(await validar('novo@teste.invalid','primeiro','123456'),null);
+assert.equal(await val("select tentativas from motora_acesso_temporarios where driver_id=$1",[novo]),5);
+let code=await val("select master_gerar_codigo_senha($1)",[novo]);
+assert.match(code.codigo,/^[A-F0-9]{16}$/);
+assert.equal(await val("select expira_em between now()+interval '14 minutes' and now()+interval '16 minutes' from motora_acesso_temporarios where driver_id=$1 and tipo='recuperacao'",[novo]),true);
+assert.equal(await val("select segredo_hash=$2 from motora_acesso_temporarios where driver_id=$1 and tipo='recuperacao'",[novo,code.codigo]),false);
+await assert.rejects(q("select master_gerar_codigo_senha($1)",[novo]),/30 segundos/);
+await q("update motora_acesso_temporarios set emitido_em=now()-interval '31 seconds' where driver_id=$1 and tipo='recuperacao'",[novo]);
+let code2=await val("select master_gerar_codigo_senha($1)",[novo]);assert.notEqual(code.codigo,code2.codigo);
+assert.equal(await validar('novo@teste.invalid','recuperacao',code.codigo,true),null);
+assert.equal(await validar('real@teste.invalid','recuperacao',code2.codigo,true),null);
+const claim=await validar('novo@teste.invalid','recuperacao',code2.codigo,true);
+assert.equal(claim.driver_id,novo);
+assert.equal(await validar('novo@teste.invalid','recuperacao',code2.codigo,true),null);
+assert.equal(await val("select motora_primeiro_pendente($1)",[novo]),true);
+assert.equal(await val("select motora_finalizar_temporario($1,$2,false)",[novo,claim.claim]),true);
+assert.equal(await val("select motora_primeiro_pendente($1)",[novo]),true);
+assert.equal(await validar('novo@teste.invalid','recuperacao',code2.codigo,true),null);
+await q("update motora_acesso_temporarios set emitido_em=now()-interval '31 seconds' where driver_id=$1 and tipo='recuperacao'",[novo]);
+code2=await val("select master_gerar_codigo_senha($1)",[novo]);
+const okClaim=await validar('novo@teste.invalid','recuperacao',code2.codigo,true);
+assert.equal(await val("select motora_finalizar_temporario($1,$2,true)",[novo,okClaim.claim]),true);
+assert.equal(await val("select motora_primeiro_pendente($1)",[novo]),false);
+assert.equal(await val("select banned_until is null from auth.users where id=$1",[novo]),true);
+// Ban de segurança posterior não pode ser removido, nem por recuperação.
+const bloqueado=await val("select master_create_driver('bloq@teste.invalid','123456','Bloq',null,null)");
+const bloqueadoClaim=await validar('bloq@teste.invalid','primeiro','123456',true);
+await q("update auth.users set banned_until=now()+interval '30 days' where id=$1",[bloqueado]);
+assert.equal(await val("select motora_finalizar_temporario($1,$2,true)",[bloqueado,bloqueadoClaim.claim]),false);
+assert.equal(await val("select banned_until>now() from auth.users where id=$1",[bloqueado]),true);
+await assert.rejects(q("select master_gerar_codigo_senha($1)",[bloqueado]),/indisponível/);
+await q("update auth.users set banned_until=now()+interval '1 day' where id=$1",[outro]);
+await assert.rejects(q("select master_gerar_codigo_senha($1)",[outro]),/indisponível/);
+await q("update auth.users set banned_until=null where id=$1",[outro]);
+// Motoristas existentes: marcar não muda senha nem sessões, apenas o estado privado.
+await q("select master_marcar_troca_senha($1)",[real]);
+assert.equal(await val("select motora_primeiro_pendente($1)",[real]),true);
+assert.equal(await val("select motora_primeiro_pendente($1)",[outro]),false);
+assert.equal(await val("select encrypted_password from auth.users where id=$1",[real]),'real-hash');
+assert.equal(await val('select count(*) from auth.sessions'),3);
+await assert.rejects(q("select master_marcar_troca_senha($1)",[demo]),/indisponível/);
+await assert.rejects(q("select master_marcar_troca_senha($1)",[master]),/indisponível/);
+await assert.rejects(q("select master_gerar_codigo_senha($1)",[demo]),/indisponível/);
+await q("select set_config('test.uid',$1,false)",[real]);
+assert.equal(await val('select motora_minha_troca_pendente()'),true);
+await q("select set_config('test.uid',$1,false)",[outro]);
+assert.equal(await val('select motora_minha_troca_pendente()'),false);
+const existente=await val("select motora_reivindicar_troca_existente($1)",[real]);
+assert.equal(existente.driver_id,real);
+assert.equal(await val("select motora_reivindicar_troca_existente($1)",[real]),null);
+assert.equal(await val("select motora_finalizar_temporario($1,$2,false)",[real,existente.claim]),true);
+assert.equal(await val("select motora_primeiro_pendente($1)",[real]),true);
+const ex2=await val("select motora_reivindicar_troca_existente($1)",[real]);
+assert.equal(await val("select motora_finalizar_temporario($1,$2,true)",[real,ex2.claim]),true);
+assert.equal(await val("select motora_primeiro_pendente($1)",[real]),false);
+assert.equal(await val('select count(*) from auth.sessions'),3);
+await db.exec("select set_config('test.master','no',false)");
+await assert.rejects(q("select master_gerar_codigo_senha($1)",[real]),/master/);
+await assert.rejects(q("select master_marcar_troca_senha($1)",[outro]),/master/);
+for(const role of ['anon','authenticated']){
+ assert.equal(await val("select has_table_privilege($1,'public.motora_acesso_temporarios','select')",[role]),false);
+ assert.equal(await val("select has_function_privilege($1,'public.motora_validar_temporario(text,text,text,boolean)','execute')",[role]),false);
+ assert.equal(await val("select has_function_privilege($1,'public.master_create_driver_interno(text,text,text,uuid,text)','execute')",[role]),false);
+}
+assert.equal(await val("select has_function_privilege('service_role','public.motora_validar_temporario(text,text,text,boolean)','execute')"),true);
+await db.close();
+console.log('ok: senha provisória separada do Auth, 24h/5 tentativas, código 15min/uso único, escopo, falha sem replay, marcação atual sem sessão removida e grants');

@@ -17,6 +17,7 @@ Funções do Supabase: o código fica em `supabase/functions/<nome>/`. Para publ
 | Assunto | Onde (funções / telas `#id`) |
 |---|---|
 | Tela de login, senha, erro de login | `#secLogin`, `handleLogin`, `loginUserInput`, `loginErro`, `showLogin`; primeiro acesso `#modalFirstLogin`, `saveFirstLoginPreferences` |
+| Primeiro acesso/recuperação de senha | `modalAcesso`, `abrirAcesso`, `salvarAcesso`, `verificarTrocaAcesso`, `gerarCodigoSenha`. SQL `supabase/2026-12-23-primeiro-acesso.sql`: senha inicial 24h, cinco tentativas, conta Auth bloqueada até nova senha; código do master 15min, uso único, nenhum envio automático adicional. Pendência dos atuais somente marca estado privado, verificada na abertura e foreground. Edge `motora-acesso` (sem sessão até ativação), `motora-login-as` bloqueia pendências. |
 | Trocar minha senha | seção "TROCAR MINHA SENHA", `#modalSenha` |
 | Modo demonstração (dados fictícios) | `demoBuild` (dados), `demoClient` (banco falso), `demoDocBlob` (documentos desenhados), `abrirDemo`, `trocarDemo`, `demoBanner`, `#secDemoEscolha`, `demoAssistente` (IA falsa) |
 | Carregar dados do banco | `reload` |
@@ -28,6 +29,7 @@ Funções do Supabase: o código fica em `supabase/functions/<nome>/`. Para publ
 | Folha do Pix do Asaas na tela inicial do motorista | `#folhaPix`, `folhaPixAsaas`, `fecharFolhaPix`, `copiarFolhaPix` |
 | Funções do motorista ligadas/desligadas | seção "FUNÇÕES DO MOTORISTA" |
 | Muse do motorista (ficha) | `dfMuseStatus`, `statusMuse`, `alterarMuse`, `copiarMuse`. Gerar revoga a anterior. Revogar encerra o acesso. |
+| Muse nos ajustes do motorista | `drvMuseAjustes`, `drvMuseStatus`, `drvMuseAlterar`, `drvMuseCopiar`; migration `supabase/2026-12-23-muse-motorista.sql` depois de primeiro acesso. Somente sessão do próprio motorista com AMR password, sem pendência de senha e permitido pelo piloto. Chave exibida uma vez, prompt separado. |
 | Ficha do motorista (dono) | `#modalDriverFile`, `openDriverFile`, `saveDriverFile`, `closeDriverFile` |
 | Contratos de locação (PDF A4, wizard, assinatura e histórico) | `#subMasterContracts`, `#dfRentalContractsBox`, `#modalContractWizard`, `#modalContractDetail`, `openContractWizard`, `generateContractPdfBytes`, `buildDefaultClauses`, `openContractDetail`, `renderContractsTab`, `saveLocadorSettings`, `supabase/2026-11-12-modulo-contratos.sql` |
 | Forma de cobrança / dia do pagamento / Pix automático do MOTORA | `cobOf`, `dfCobFill`, `dfCobRead`, `dfCobInfo`, `cobResumoHtml` (perto de "DIA DO PAGAMENTO e PAGAMENTO AUTOMÁTICO") |
@@ -120,7 +122,6 @@ Horários (crons): ver `select jobname, schedule from cron.job` no Supabase (UTC
 | Cachorros da tela do app (sprites do dono) | `ar/caes/desenho.js`: `quadroDe` (que desenho cada ação mostra: giro antes de deitar, tremor, respiração, piscar) e `desenharCao`; `ar/caes/sprites-dados.js` (gerado por `ferramentas/caes-sprites.ps1`); `ar/caes/rota.js` (só horizontal, troca de faixa fora da tela); comportamento em `ar/caes/dogs3d.js` (`EVENTOS`, `ocioso`, `ranzinza`, `irDormir`, `andar`) |
 | Arrastar cachorro com o dedo / lugar guardado | `ar/caes/dogs3d.js`: `casa` (lê `casinha_caes_lugar`), `soltarDedo`, `voltarParaBarra` (botão `bCaesLugar` em `ar/caes/iniciar.js`) |
 | Aba Música do Nossa casinha | `ar/musica.js` (tudo: fontes `youtube`/`radio`, telas `vInicio`/`vBuscar`/`vBib`/`vLista`, player `tocar`/`pintarTocando`, rodapé `medirDock`) |
-| Claudinho (botão fixo de microfone) | `ar/index.html`, bloco "// Claudinho direto": `#cldBox`, `#clPop`, `abrirPop`, `pintarStatus`, `pintarMsgs`/`sinal` |
 | Metas (aplicativo e aluguéis) | `#finMetas`, `renderMetas`, `metaApp`, `metaAluguel` |
 
 ## LISO (ganhos do Cassio, fora do MOTORA)

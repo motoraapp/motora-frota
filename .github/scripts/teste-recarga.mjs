@@ -34,7 +34,7 @@ const consulta = (tab) => {
 };
 const sb = { from: consulta };
 const state = { user: { id: 'u1' }, profile: { id: 'u1', role: 'master', vehicle_id: null } };
-const ctx = { sb, state, designCfg: {}, masterBack: () => null, lsDel: () => {}, switchingAccount: false, MASTER_BACK_KEY: 'k', markUpdated: () => {}, renderApp: () => {}, allFeaturesOn: () => ({}) };
+const ctx = { acessoPendente: null, acessoObrigatorio: false, senhaVerificacaoBloqueada: false, verificarTrocaAcesso: async () => { throw Error('Verificação de senha não deve rodar em recarga periódica'); }, sb, state, designCfg: {}, masterBack: () => null, lsDel: () => {}, switchingAccount: false, MASTER_BACK_KEY: 'k', markUpdated: () => {}, renderApp: () => {}, allFeaturesOn: () => ({}) };
 const rodar = new Function(...Object.keys(ctx), `${codigo}\nreturn loadAndRender();`);
 
 const inicio = Date.now();

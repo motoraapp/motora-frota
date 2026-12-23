@@ -1,0 +1,26 @@
+import {readFileSync,readdirSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const files=readdirSync('claudinho-dois').sort();
+assert.deepEqual(files,['index.html','sw.js']);
+const s=readFileSync('claudinho-dois/index.html','utf8');
+const code=s.match(/<script>([\s\S]*?)<\/script>/)[1].split('limparClaudinho();')[0];
+const remover=['claudinho_historico','claudinho_memoria','claudinho_trocas','claudinho_hist_ts','claudinho_nuvem_chave','claudinho_groq_model','claudinho_voice','claudinho_hub_url','claudinho_hub_token','claudinho_job_agy','claudinho_modo_escuta','claudinho_allow_pw','claudinho_kaggle_user','claudinho_kaggle_key','claudinho_kaggle_slug','claudinho_device_id','claudinho_mem_version','claudinho_mem_cleared_at','claudinho_mem_queue','claudinho_allow_fallback','claudinho_barge_in','claudinho_allow_project_edits','claudinho_visual_prefs','c2.paused','c2.voiceDelay','c2.voiceGain','c2.voiceEngine','c2.nightMode','c2.voiceWindow','claudinho_model_m1','c2.nota.1'];
+const preservar=['muse_ai_provider','muse_api_key_x','casinha_config','aria','motora_remember','sb-test-auth-token','c2.outro','claudinho_outro'];
+function storage(){const keys=[...remover,...preservar];return {get length(){return keys.length},key:i=>keys[i],removeItem:k=>keys.splice(keys.indexOf(k),1),keys};}
+const localStorage=storage(),sessionStorage=storage();
+let restantes=['claudinho-dois-v1','claudinho-dois-v2','motora-v144','casinha-cache','muse-cache'];
+const caches={keys:async()=>restantes.slice(),delete:async k=>{restantes=restantes.filter(x=>x!==k);}};
+let unregister=[],base='https://teste.invalid/motora-frota/',escopo=base+'claudinho-dois/';
+const registro=url=>({scope:url,unregister:async()=>unregister.push(url)});
+const navigator={serviceWorker:{getRegistrations:async()=>[registro(base),registro(base+'ar/'),registro(escopo)]}};
+const limpar=Function('window','caches','navigator','location',code+'\nreturn limparClaudinho;')({localStorage,sessionStorage,caches},caches,navigator,{href:escopo+'index.html'});
+await limpar();
+assert.deepEqual(localStorage.keys,preservar);assert.deepEqual(sessionStorage.keys,preservar);
+assert.deepEqual(restantes,['motora-v144','casinha-cache','muse-cache']);assert.deepEqual(unregister,[escopo]);
+restantes=['claudinho-dois-v1','motora-v144'];const eventos={};
+let skipped=false,swUnreg=false;
+const self={location:{href:escopo+'sw.js'},registration:{scope:escopo,unregister:async()=>swUnreg=true},skipWaiting:async()=>skipped=true,addEventListener:(n,f)=>eventos[n]=f};
+Function('self','caches',readFileSync('claudinho-dois/sw.js','utf8'))(self,caches);
+let espera;eventos.install({waitUntil:p=>espera=p});await espera;assert.equal(skipped,true);
+eventos.activate({waitUntil:p=>espera=p});await espera;assert.equal(swUnreg,true);assert.deepEqual(restantes,['motora-v144']);assert.equal(eventos.fetch,undefined);
+console.log('ok: tombstone apaga somente chaves/cache/registro Claudinho; Motora, Casinha e Muse intactos');

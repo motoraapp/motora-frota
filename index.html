@@ -221,9 +221,27 @@
                     </button>
                 </form>
             </div>
-            <p class="text-center text-xs text-gray-400 dark:text-gray-500 mt-5">Esqueceu a senha? Fale com o responsável pela frota.</p>
+            <p class="text-center mt-5"><button type="button" onclick="abrirAcesso('recuperar',document.getElementById('loginUser').value)" class="text-sm text-blue-600">Esqueci minha senha / usar código</button></p>
         </section>
 
+
+        <div id="modalAcesso" class="hidden fixed inset-0 bg-black/60 z-[80] flex items-center justify-center p-4">
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-6 w-full max-w-sm max-h-[95vh] overflow-y-auto">
+            <h3 id="acessoTitulo" class="text-xl font-bold mb-2">Crie sua senha pessoal</h3>
+            <p id="acessoExplica" class="text-sm text-gray-500 mb-4"></p>
+            <form id="acessoForm" onsubmit="salvarAcesso(event)" class="space-y-3" novalidate>
+              <div id="acessoUsuarioBox"><label for="acessoUsuario" class="block text-xs font-semibold">Usuário</label><input id="acessoUsuario" type="text" autocomplete="username" autocapitalize="none" class="w-full rounded-xl p-3 border bg-white dark:bg-gray-700"></div>
+              <div id="acessoCodigoBox"><label id="acessoCodigoLabel" for="acessoCodigo" class="block text-xs font-semibold">Código</label><input id="acessoCodigo" type="password" autocomplete="current-password" class="w-full rounded-xl p-3 border bg-white dark:bg-gray-700"></div>
+              <div><label for="acessoNova" class="block text-xs font-semibold">Nova senha</label><input id="acessoNova" type="password" autocomplete="new-password" class="w-full rounded-xl p-3 border bg-white dark:bg-gray-700" minlength="10"></div>
+              <div><label for="acessoNova2" class="block text-xs font-semibold">Confirme a nova senha</label><input id="acessoNova2" type="password" autocomplete="new-password" class="w-full rounded-xl p-3 border bg-white dark:bg-gray-700" minlength="10"></div>
+              <p class="text-xs text-gray-500">Mínimo de 10 caracteres, com letras e números ou símbolos. Não reutilize a senha inicial.</p>
+              <p id="acessoErro" role="alert" class="hidden text-sm text-red-600"></p>
+              <button type="submit" class="w-full rounded-xl py-3 bg-blue-600 text-white font-bold">Salvar nova senha</button>
+              <button id="acessoEsqueci" type="button" onclick="acessoUsarCodigo()" class="w-full text-blue-600 text-sm">Esqueci a senha / usar código</button>
+              <button id="acessoVoltar" type="button" onclick="acessoCancelar()" class="w-full text-gray-500 text-sm">Voltar</button>
+            </form>
+          </div>
+        </div>
         <!-- ESCOLHA DA DEMONSTRAÇÃO (login teste / teste) -->
         <section id="secDemoEscolha" class="hidden max-w-md mx-auto my-8 sm:my-12">
             <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-6 sm:p-8 border border-gray-100 dark:border-gray-700 text-center">
@@ -282,6 +300,13 @@
             <button id="btnMeusRecibos" onclick="openMeusRecibos()" class="w-full py-3 rounded-2xl font-bold text-sm bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center justify-center gap-2"><i class="fa-solid fa-receipt"></i> Meus recibos <span id="meusRecibosCount" class="px-2 py-0.5 rounded-full bg-white/25 text-xs"></span></button>
             <button id="btnAvisoDev" onclick="abrirAvisoDev()" class="hidden w-full py-3 rounded-2xl font-bold text-sm bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 flex items-center justify-center gap-2"><i class="fa-solid fa-car-side"></i> Avisar devolução do carro</button>
             <button id="btnTrocarSenhaDrv" onclick="abrirSenha()" class="w-full py-3 rounded-2xl font-bold text-sm bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 flex items-center justify-center gap-2"><i class="fa-solid fa-key"></i> Trocar minha senha</button>
+<details id="drvMuseAjustes" class="hidden p-4 rounded-2xl border border-gray-200 dark:border-gray-700 space-y-3" ontoggle="if(this.open) drvMuseStatus(); else drvMuseOcultarChave()">
+ <summary class="font-bold text-sm cursor-pointer"><i class="fa-solid fa-gear"></i> Ajustes · Conectar ao Muse</summary>
+ <p id="drvMuseEstado" class="text-sm" role="status"></p>
+ <ol class="text-xs list-decimal ml-5 space-y-1"><li>Gere uma chave individual e copie agora (ela não poderá ser vista de novo).</li><li>No Muse, crie a conexão MOTORA e cole a chave somente no campo seguro do cabeçalho x-api-key.</li><li>Copie as instruções separadamente e cole na conversa do Muse. Nunca cole a chave na conversa.</li></ol>
+ <div id="drvMuseUnica" class="hidden space-y-2"><code id="drvMuseChave" class="block break-all text-xs select-all"></code><button type="button" onclick="drvMuseCopiar(false)" class="px-3 py-2 border rounded-lg text-xs font-semibold">Copiar chave individual</button></div>
+ <div class="flex flex-wrap gap-2"><button id="drvMuseGerar" type="button" disabled onclick="drvMuseAlterar(true)" class="px-3 py-2 bg-indigo-600 text-white rounded-lg text-xs font-semibold disabled:opacity-50">Gerar chave</button><button id="drvMuseRevogar" type="button" disabled onclick="drvMuseAlterar(false)" class="px-3 py-2 border text-red-600 rounded-lg text-xs font-semibold disabled:opacity-50">Revogar chave</button><button type="button" onclick="drvMuseCopiar(true)" class="px-3 py-2 border rounded-lg text-xs font-semibold">Copiar prompt</button></div>
+</details>
 
             <!-- Botão "Instalar app" (só aparece em celular Android, fora do próprio app) -->
             <a id="btnInstallApk" href="motora.apk" download="MOTORA.apk" class="hidden items-center justify-center gap-2 w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-2xl shadow-sm">
@@ -753,7 +778,7 @@
                             <input type="text" id="drvEmail" required autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Ex: thiagogomes" oninput="this.dataset.touched='1'" class="lowercase w-full p-2.5 text-sm rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 outline-none">
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">Senha (6 primeiros números do CPF)</label>
+                            <label class="block text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">Senha provisória (6 primeiros números do CPF · válida por 24h)</label>
                             <input type="text" id="drvPassword" required minlength="6" autocomplete="off" inputmode="numeric" placeholder="Mínimo 6 caracteres" oninput="this.dataset.touched='1'" class="w-full p-2.5 text-sm rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 outline-none">
                         </div>
                         <div>
@@ -1201,6 +1226,17 @@
                         <button id="dfMuseGerar" type="button" disabled onclick="alterarMuse(true)" class="px-3 py-2 bg-indigo-600 text-white rounded-lg text-xs font-semibold disabled:opacity-50">Gerar chave</button>
                         <button id="dfMuseRevogar" type="button" disabled onclick="alterarMuse(false)" class="px-3 py-2 text-red-600 dark:text-red-300 rounded-lg border text-xs font-semibold disabled:opacity-50">Revogar</button>
                         <button type="button" onclick="copiarMuse(true)" class="px-3 py-2 bg-gray-200 dark:bg-gray-700 rounded-lg text-xs font-semibold">Copiar instruções</button>
+                    </div>
+                </section>
+
+                <section id="dfRecuperacao" class="hidden rounded-xl border border-gray-200 dark:border-gray-700 p-4 space-y-2">
+                    <h4 class="font-semibold text-sm">Recuperação de senha</h4>
+                    <p class="text-xs text-gray-500">Código único, válido por 15 minutos. Entregue somente ao motorista, manualmente.</p>
+                    <button type="button" onclick="gerarCodigoSenha(this)" class="px-3 py-2 rounded-xl bg-blue-600 text-white text-xs">Gerar código</button>
+                    <div id="dfCodigoSenhaBox" class="hidden p-2 rounded border">
+                      <code id="dfCodigoSenha" class="select-all break-all font-semibold"></code>
+                      <button type="button" onclick="copiarCodigoSenha()" class="text-xs text-blue-600">Copiar</button>
+                      <button type="button" onclick="limparCodigoSenha()" class="text-xs text-gray-500">Ocultar</button>
                     </div>
                 </section>
                 <div id="dfCnhPending"></div>
@@ -3428,6 +3464,105 @@
             i.type = show ? 'text' : 'password';
             b.innerHTML = `<i class="fa-solid ${show ? 'fa-eye-slash' : 'fa-eye'}"></i>`; b.setAttribute('aria-label', show ? 'Esconder senha' : 'Mostrar senha');
         }
+
+        // Primeiro acesso e recuperação: credenciais apenas em memória, nunca no localStorage.
+        let acessoPendente = null;
+        let acessoObrigatorio = false;
+        let acessoSalvando = false, senhaVerificacaoBloqueada = false;
+        const acessoEl = id => document.getElementById('acesso' + id);
+        function acessoErro(msg) { acessoEl('Erro').textContent = msg || ''; acessoEl('Erro').classList.toggle('hidden', !msg); }
+        function abrirAcesso(modo, usuario='', codigo='', obrigatorio=false) {
+            drvMuseReset();
+            acessoPendente = { modo, email: usuario ? toEmail(usuario) : '', codigo };
+            acessoObrigatorio = obrigatorio;
+            acessoEl('Usuario').value = usuario ? showLogin(toEmail(usuario)) : '';
+            acessoEl('Codigo').value = acessoEl('Nova').value = acessoEl('Nova2').value = '';
+            acessoEl('UsuarioBox').classList.toggle('hidden', modo !== 'recuperar');
+            acessoEl('CodigoBox').classList.toggle('hidden', modo === 'primeiro');
+            acessoEl('CodigoLabel').textContent = modo === 'existente' ? 'Senha atual' : 'Código fornecido pelo responsável';
+            acessoEl('Codigo').autocomplete = modo === 'recuperar' ? 'one-time-code' : 'current-password';
+            acessoEl('Titulo').textContent = modo === 'recuperar' ? 'Recuperar senha' : 'Crie sua senha pessoal';
+            acessoEl('Explica').textContent = modo === 'primeiro' ? 'A senha provisória foi aceita. Antes de entrar, defina sua nova senha.'
+                : modo === 'existente' ? 'Confirme sua senha atual e escolha uma nova. Outros aparelhos da sua conta poderão precisar entrar novamente.'
+                : 'Informe seu usuário e o código de 15 minutos fornecido pelo responsável.';
+            acessoEl('Esqueci').classList.toggle('hidden', modo === 'recuperar');
+            acessoEl('Voltar').textContent = obrigatorio ? 'Sair deste aparelho' : 'Voltar';
+            document.getElementById('loginPass').value = '';
+            acessoErro('');
+            document.getElementById('modalAcesso').classList.remove('hidden');
+            (modo === 'primeiro' ? acessoEl('Nova') : modo === 'existente' ? acessoEl('Codigo') : acessoEl('Usuario')).focus();
+        }
+        function fecharAcesso() {
+            acessoPendente = null; acessoObrigatorio = false;
+            ['Usuario','Codigo','Nova','Nova2'].forEach(k => acessoEl(k).value = '');
+            acessoErro(''); document.getElementById('modalAcesso').classList.add('hidden');
+        }
+        function acessoUsarCodigo() {
+            if (!acessoPendente || acessoSalvando) return;
+            abrirAcesso('recuperar', acessoPendente.email || document.getElementById('loginUser').value, '', acessoObrigatorio);
+        }
+        async function acessoCancelar() {
+            if (acessoSalvando) return;
+            const obrigatorio = acessoObrigatorio;
+            fecharAcesso(); senhaVerificacaoBloqueada=false;
+            if (!obrigatorio) return;
+            if (masterBack() && state.viewingAs) { await exitViewAs(); return; }
+            try { await sb.auth.signOut({scope:'local'}); } catch (_) {}
+            state.user = state.profile = null;
+            showSection('secLogin');
+        }
+        async function chamarAcesso(body) {
+            try {
+                const r = await sb.functions.invoke('motora-acesso',{body});
+                if (!r.error) return r.data || {ok:false};
+                try { const d = await r.error.context?.json(); if(d && typeof d.error === 'string') return {ok:false,error:d.error}; } catch (_) {}
+            } catch (_) {}
+            return {ok:false,error:'Não foi possível concluir agora. Confira sua conexão e tente novamente.'};
+        }
+        async function salvarAcesso(e) {
+            e.preventDefault();
+            const p = acessoPendente;
+            if (!p || DEMO || state.viewingAs) return;
+            const modo = p.modo, email = modo === 'recuperar' ? toEmail(acessoEl('Usuario').value) : p.email;
+            const codigo = modo === 'primeiro' ? p.codigo : acessoEl('Codigo').value;
+            const nova = acessoEl('Nova').value, nova2 = acessoEl('Nova2').value;
+            if (!email || !codigo) return acessoErro('Preencha usuário e senha ou código.');
+            if (nova.length<10 || new TextEncoder().encode(nova).length>72 || !/[A-Za-z]/.test(nova) || !/[^A-Za-z]/.test(nova) || nova===codigo)
+                return acessoErro('Escolha pelo menos 10 caracteres, com letras e números ou símbolos, diferente da senha inicial.');
+            if (nova!==nova2) return acessoErro('As novas senhas não são iguais.');
+            acessoSalvando=true; setBusy(e.target,true); acessoErro('');
+            try {
+                const r = await chamarAcesso({acao:modo==='primeiro'?'ativar':modo==='existente'?'trocar_existente':'recuperar',email,codigo,nova,confirmacao:nova2});
+                if (p!==acessoPendente) return;
+                if (!r.ok) return acessoErro(r.error || 'Não foi possível concluir. Confira os dados e tente novamente.');
+                fecharAcesso(); senhaVerificacaoBloqueada=false;
+                document.getElementById('loginUser').value = showLogin(email);
+                const login = await sb.auth.signInWithPassword({email,password:nova});
+                if (login.error || !login.data?.user) {
+                    try { await sb.auth.signOut({scope:'local'}); }catch(_){}
+                    state.user=state.profile=null; showSection('secLogin');
+                    loginErro('Senha alterada. Entre novamente usando sua nova senha.'); return;
+                }
+                state.user=login.data.user; state.profile=null;
+                await loadAndRender({verificarSenha:true});
+                showToast('Senha alterada com sucesso.');
+            } catch (_) {
+                if (p!==acessoPendente) { try {await sb.auth.signOut({scope:'local'});} catch(_){} state.user=state.profile=null; showSection('secLogin'); loginErro('Entre usando a nova senha.'); }
+                else acessoErro('Não foi possível concluir. Tente entrar com a nova senha ou solicite outro código.');
+            } finally { acessoSalvando=false; setBusy(e.target,false); }
+        }
+        async function verificarTrocaAcesso() {
+            if (DEMO || state.profile?.role !== 'driver') { senhaVerificacaoBloqueada=false; return true; }
+            const r = await sb.rpc('motora_minha_troca_pendente');
+            if (r.error || typeof r.data !== 'boolean') {
+                senhaVerificacaoBloqueada=true; drvMuseReset(); showSection('secLogin'); loginErro('Não foi possível conferir o acesso. Tente entrar novamente.'); return false;
+            }
+            if (!r.data) { senhaVerificacaoBloqueada=false; return true; }
+            senhaVerificacaoBloqueada=true; drvMuseReset();
+            if (state.viewingAs) { showSection('secLogin'); loginErro('O motorista precisa definir a própria senha.'); if (!switchingAccount) await exitViewAs(); return false; }
+            showSection('secLogin'); abrirAcesso('existente',state.user.email,'',true);
+            return false;
+        }
         async function handleLogin(e) {
             e.preventDefault();
             const form = e.target;
@@ -3457,14 +3592,22 @@
                 catch (err) { error = err; } // sem internet: o botão não fica travado em "Aguarde..."
             }
             setBusy(form, false);
-            if (error) { loginErro(friendlyError(error)); return; }
+            if (error) {
+                if (!demoRole && (/Invalid login credentials|User is banned/i.test(error.message || '') || error.code==='user_banned')) {
+                    setBusy(form,true);
+                    const r = await chamarAcesso({acao:'verificar',email:toEmail(u),codigo:p});
+                    setBusy(form,false);
+                    if (r.ok===true) { abrirAcesso('primeiro',u,p); return; }
+                }
+                loginErro(/Invalid login credentials|User is banned/i.test(error.message || '') || error.code==='user_banned' ? 'Usuário ou senha inválidos!' : friendlyError(error)); return;
+            }
 
             state.user = data.user;
             document.getElementById('loginPass').value = '';
             try {
-                await loadAndRender();
+                if (await loadAndRender({verificarSenha:true}) === false) return;
             } catch (err) {
-                await sb.auth.signOut();
+                await sb.auth.signOut({scope:'local'});
                 showSection('secLogin');
                 loginErro(friendlyError(err));
                 return;
@@ -3478,6 +3621,8 @@
         }
 
         async function logout() {
+            drvMuseReset();
+            fecharAcesso(); limparCodigoSenha(); senhaVerificacaoBloqueada=false;
             if (masterBack() && state.viewingAs && !switchingAccount) { await exitViewAs(); return; } // sair da conta do motorista volta ao master
             lsDel(MASTER_BACK_KEY);
             await sb.auth.signOut();
@@ -3593,6 +3738,7 @@
         // Agora a aparência começa na hora e, quando o perfil já é conhecido (toda recarga depois da primeira), as tabelas e os termos
         // começam junto com o perfil: 1 rodada só. Se o perfil mudou de papel ou de carro, busca de novo com o perfil certo.
         async function loadAndRender(opts) {
+            if (acessoPendente && acessoObrigatorio) return false;
             const silent = opts && opts.silent;
             const aparencia = loadDesignCfg();
             const conhecido = state.profile && state.user && state.profile.id === state.user.id ? state.profile : null;
@@ -3605,6 +3751,7 @@
             // master dentro da conta real de um motorista
             state.viewingAs = (profile.role === 'driver' && masterBack()) ? { name: 'master' } : null;
             if (profile.role === 'master' && masterBack() && !switchingAccount) lsDel(MASTER_BACK_KEY);
+            if ((!conhecido || opts?.verificarSenha || senhaVerificacaoBloqueada) && !await verificarTrocaAcesso()) return false;
 
             const serve = adiantado && conhecido.role === profile.role && conhecido.vehicle_id === profile.vehicle_id;
             aplicarDados(await (serve ? adiantado : carregarDados(profile)));
@@ -3618,20 +3765,23 @@
 
         // ATUALIZAÇÃO AUTOMÁTICA (a cada 30 segundos, ao voltar para o app e ao chegar notificação)
         const AUTO_REFRESH_MS = 30000;
-        let refreshing = false;
-        async function autoRefresh() {
+        let refreshing = false, senhaCheckAdiado = false, ultimaSenhaCheck = 0;
+        async function autoRefresh(opts) {
+            if (opts?.verificarSenha && Date.now()-ultimaSenhaCheck>1000) senhaCheckAdiado=true;
+            if (acessoPendente) return;
             if (!state.user || !state.profile || refreshing || switchingAccount) return;
             if (document.visibilityState !== 'visible') return;
             if (document.querySelector('button[type=submit]:disabled')) return; // envio em andamento
             if (inspVehicleId) return; // tela de vistoria aberta
             if (expVehicleId || fileDriverId) return; // telas de despesas/ficha abertas
             refreshing = true;
-            try { await loadAndRender({ silent: true }); } catch (e) { /* tenta de novo na próxima */ }
+            const verificarSenha = senhaCheckAdiado; senhaCheckAdiado=false; if(verificarSenha)ultimaSenhaCheck=Date.now();
+            try { await loadAndRender({ silent: true, verificarSenha }); } catch (e) { /* tenta de novo na próxima */ }
             finally { refreshing = false; }
         }
         setInterval(autoRefresh, AUTO_REFRESH_MS);
-        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoRefresh(); });
-        window.addEventListener('focus', autoRefresh);
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoRefresh({verificarSenha:true}); });
+        window.addEventListener('focus', () => autoRefresh({verificarSenha:true}));
         window.addEventListener('online', autoRefresh);
 
         // iPhone com o app na tela de início: às vezes o toque no campo não abre o teclado
@@ -3670,6 +3820,7 @@
         // RENDERIZAÇÃO GERAL
         function renderApp() {
             if (!state.profile) return;
+            if(state.profile.role==='driver') drvMuseStatus(); else drvMuseReset();
             applyDesign();
             renderViewAsBanner();
             setTimeout(refreshNotifButton, 0);
@@ -3725,6 +3876,7 @@
             if (switchingAccount) return;
             const d = state.drivers.find(x => x.id === id);
             if (!await uiConfirm(`Entrar na conta de ${d ? d.name : 'motorista'}? Tudo o que você fizer lá (enviar comprovante, etc.) vale como se fosse ele.`)) return;
+            drvMuseReset();
             switchingAccount = true;
             try {
                 const { data: cur } = await sb.auth.getSession();
@@ -3736,7 +3888,7 @@
                 const v = await sb.auth.verifyOtp({ token_hash: data.token_hash, type: 'magiclink' });
                 if (v.error) { lsDel(MASTER_BACK_KEY); await sb.auth.setSession({ access_token: cur.session.access_token, refresh_token: cur.session.refresh_token }); throw v.error; }
                 state.user = v.data.user;
-                await loadAndRender();
+                if(await loadAndRender({verificarSenha:true})===false){switchingAccount=false;await exitViewAs();return;}
                 window.scrollTo(0, 0);
                 showToast(`Você entrou na conta de ${d ? d.name : 'motorista'}.`);
             } catch (e) {
@@ -3747,6 +3899,7 @@
             if (switchingAccount) return;
             const back = masterBack();
             if (!back) { await logout(); return; }
+            drvMuseReset();
             switchingAccount = true;
             try {
                 await sb.auth.signOut({ scope: 'local' });
@@ -3854,6 +4007,22 @@
             }).catch(() => {});
         }
 
+
+        // Muse próprio: somente sessão autenticada do motorista e gate aprovado no servidor.
+        let drvMuseVersao=0, drvMuseOwner=null, drvMuseBusy=false;
+        const drvMuseEl=x=>document.getElementById('drvMuse'+x);
+        function drvMuseId(){return !DEMO&&!acessoPendente&&!senhaVerificacaoBloqueada&&!state.viewingAs&&!masterBack()&&state.user&&state.profile?.role==='driver'&&state.user.id===state.profile.id?state.user.id:null;}
+        function drvMuseLimparChave(){drvMuseEl('Chave').textContent='';drvMuseEl('Unica').classList.add('hidden');}
+        function drvMuseOcultarChave(){
+            // Uma resposta tardia nunca repõe a chave após fechar/ocultar a tela.
+            if(drvMuseBusy||drvMuseEl('Chave').textContent){drvMuseVersao++;drvMuseBusy=false;drvMuseEl('Gerar').disabled=drvMuseEl('Revogar').disabled=true;}
+            drvMuseLimparChave();
+        }
+        function drvMuseReset(){drvMuseVersao++;drvMuseOwner=null;drvMuseBusy=false;drvMuseLimparChave();const b=drvMuseEl('Ajustes');b.open=false;b.classList.add('hidden');drvMuseEl('Gerar').disabled=drvMuseEl('Revogar').disabled=true;}
+        async function drvMuseStatus(){const id=drvMuseId();if(!id){drvMuseReset();return;}if(drvMuseOwner!==id){drvMuseReset();drvMuseOwner=id;}if(drvMuseBusy)return;let v=++drvMuseVersao;try{const {data,error}=await sb.rpc('motorista_status_chave_api');if(v!==drvMuseVersao||drvMuseId()!==id)return;if(error||data?.disponivel!==true){drvMuseReset();return;}drvMuseEl('Ajustes').classList.remove('hidden');drvMuseEl('Estado').textContent=data.ativa?'Chave ativa · válida até '+new Date(data.expira_em).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Sem chave ativa';drvMuseEl('Gerar').disabled=false;drvMuseEl('Revogar').disabled=!data.ativa;}catch{if(v===drvMuseVersao)drvMuseReset();}}
+        async function drvMuseAlterar(gerar){const id=drvMuseId(),v=drvMuseVersao;if(!id||drvMuseOwner!==id||drvMuseBusy||drvMuseEl('Ajustes').classList.contains('hidden'))return;if(!await uiConfirm(gerar?'Gerar uma nova chave desativa imediatamente a anterior.':'Revogar interrompe a conexão do Muse.',{titulo:gerar?'Gerar chave individual?':'Revogar chave?',sim:gerar?'Gerar chave':'Revogar',perigo:!gerar}))return;if(v!==drvMuseVersao||drvMuseId()!==id||drvMuseBusy)return;drvMuseBusy=true;drvMuseLimparChave();drvMuseEl('Gerar').disabled=drvMuseEl('Revogar').disabled=true;try{const {data,error}=await sb.rpc(gerar?'motorista_gerar_chave_api':'motorista_revogar_chave_api');if(v!==drvMuseVersao||drvMuseId()!==id)return;if(error)throw error;if(gerar){if(!/^mtr_live_[a-f0-9]{64}$/.test(data||''))throw Error('resposta inválida');if(drvMuseEl('Ajustes').open&&document.visibilityState==='visible'){drvMuseEl('Chave').textContent=data;drvMuseEl('Unica').classList.remove('hidden');}}else showToast('Chave revogada.');}catch{if(v===drvMuseVersao)showToast('Não foi possível confirmar. Confira o status da chave.','error');}finally{if(v===drvMuseVersao){drvMuseBusy=false;await drvMuseStatus();}}}
+        async function drvMuseCopiar(prompt){if(!drvMuseId()||drvMuseOwner!==drvMuseId()||drvMuseEl('Ajustes').classList.contains('hidden')||!drvMuseEl('Ajustes').open||document.visibilityState!=='visible')return;const texto=prompt?'Conecte ao serviço MOTORA em https://epswrtcwszhbapaxdpzz.supabase.co/functions/v1/motora-api-motorista. Use GET com ?acao=resumo, pix_atual, historico ou lembretes. Configure x-api-key somente no campo seguro da conexão. Nunca envie a chave na conversa. Para Pix, mostre valor e vencimento e QR se disponível; depois envie o código copia e cola sozinho. Em demonstração não envie código pagável. Consulte o serviço antes de informar valores.':drvMuseEl('Chave').textContent;if(!texto)return;try{await navigator.clipboard.writeText(texto);showToast(prompt?'Prompt copiado sem chave.':'Chave copiada. Cole somente na configuração segura.');}catch{showToast('Não foi possível copiar.','error');}}
+        document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')drvMuseOcultarChave();else if(drvMuseId())drvMuseStatus();});
         function renderDriverPanel() {
             DOC_REG = [];
             try { renderDriverExtras(); } catch (e) { console.error(e); }
@@ -6058,14 +6227,42 @@ Use GET com ?acao=resumo, pix_atual, lembretes ou historico. Configure a chave n
 Ao pedir o Pix da semana, consulte ?acao=pix_atual. Mostre a imagem de qr_code_imagem, o valor e o vencimento juntos na primeira mensagem. Em outra mensagem, envie apenas o código copia_e_cola, sem texto adicional. Consulte de novo se o link expirou. Se não houver Pix ou for demonstração, informe isso e não envie um código.
 Pergunte “Qual meu Pix dessa semana?”, “Já caiu meu pagamento?” ou “Me avisa quando vencer ou entrar Pix novo”. Para avisos, peça consultas periódicas a ?acao=lembretes.`;
             try {
-                await navigator.clipboard.writeText(instrucoes ? texto + (chave ? '\n\nChave individual para colar somente na tela segura de conexão:\n' + chave : '') : chave);
-                showToast(instrucoes && chave ? 'Instruções com chave copiadas. Use um canal seguro.' : instrucoes ? 'Instruções copiadas sem chave.' : 'Chave copiada.');
+                await navigator.clipboard.writeText(instrucoes ? texto : chave);
+                showToast(instrucoes ? 'Instruções copiadas sem chave.' : 'Chave copiada.');
             } catch { showToast('O navegador não permitiu copiar.', 'error'); }
+        }
+
+        function limparCodigoSenha() {
+            const box=document.getElementById('dfCodigoSenhaBox'); if(box)box.classList.add('hidden');
+            const el=document.getElementById('dfCodigoSenha'); if(el)el.textContent='';
+        }
+        async function gerarCodigoSenha(btn) {
+            const id=fileDriverId,d=allDrv().find(x=>x.id===id);
+            if(DEMO||state.profile?.role!=='master'||!d||d.pix_extra?.muse_demonstracao===true)return;
+            if(!await uiConfirm('O código vale 15 minutos e substitui o anterior. Entregue ao motorista por um canal seguro; nenhuma sessão será encerrada agora.',{titulo:'Gerar código de recuperação?',sim:'Gerar código'}))return;
+            if(id!==fileDriverId)return;
+            limparCodigoSenha();
+            await withBtn(btn,'Gerando...',async()=>{
+                try {const r=await sb.rpc('master_gerar_codigo_senha',{p_driver:id});
+                    if(id!==fileDriverId)return;
+                    if(r.error||typeof r.data?.codigo!=='string'){showToast('Não foi possível gerar agora. Aguarde alguns segundos e tente novamente.','error');return;}
+                    document.getElementById('dfCodigoSenha').textContent=r.data.codigo;
+                    document.getElementById('dfCodigoSenhaBox').classList.remove('hidden');
+                }catch(_){showToast('Não foi possível gerar o código agora.','error');}
+            });
+        }
+        async function copiarCodigoSenha() {
+            const codigo=document.getElementById('dfCodigoSenha').textContent;
+            if(!codigo)return;
+            try {await navigator.clipboard.writeText(codigo);showToast('Código copiado. Entregue por canal seguro.');}
+            catch(_){showToast('Selecione o código e copie manualmente.','error');}
         }
         function openDriverFile(id) {
             const d = allDrv().find(x => x.id === id && x.role === 'driver');
             if (!d) return;
             fileDriverId = id;
+            limparCodigoSenha();
+            document.getElementById('dfRecuperacao').classList.toggle('hidden', !!DEMO || d.pix_extra?.muse_demonstracao === true);
             limparMuse();
             const aluguelTeste = d.pix_extra?.muse_demonstracao === true ? d.pix_extra?.muse_demo_config?.aluguel_semanal : null;
             museEl('Aluguel').textContent = typeof aluguelTeste === 'number' && Number.isFinite(aluguelTeste) ? 'Aluguel semanal de teste: ' + fmtMoney(aluguelTeste) + ' (sem cobrança real).' : '';
@@ -6099,7 +6296,7 @@ Pergunte “Qual meu Pix dessa semana?”, “Já caiu meu pagamento?” ou “M
             rotularTabelas(document.getElementById('dfHistory'));
             loadConfigStatus().catch(() => {});
         }
-        function closeDriverFile() { limparMuse(); fileDriverId = null; document.getElementById('modalDriverFile').classList.add('hidden'); }
+        function closeDriverFile() { limparCodigoSenha(); limparMuse(); fileDriverId = null; document.getElementById('modalDriverFile').classList.add('hidden'); }
 
         async function saveDriverFile(e) {
             e.preventDefault();
@@ -9905,7 +10102,7 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
             } catch (e) { return false; }
         }
         function showCredentials(name, login, pass, mailed) {
-            document.getElementById('credName').innerText = name;
+            document.getElementById('credName').innerText = name + ' · senha provisória válida por 24h';
             document.getElementById('credUser').innerText = login;
             document.getElementById('credPass').innerText = pass;
             const m = document.getElementById('credMail');
