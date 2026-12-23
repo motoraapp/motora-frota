@@ -23,7 +23,7 @@ const db = {
     vehicles:[{id:'b',model:'sigilo'}, {id:'v',model:'Carro',plate:'ABC1234',deleted_at:null}],
     receipts:[r,{...r,driver_id:'b'}],
     pix_history:[h,{driver_id:'a',amount:0,description:'Multa e juros dispensados pela locadora [atraso:semana]'}, {...h,driver_id:'b'}],
-    app_settings:[]
+    app_settings:[{key:'muse_api_real_enabled',value:true}]
 };
 const chave = 'mtr_live_' + '1'.repeat(64);
 let revogada = false, usos = 0;
@@ -102,6 +102,47 @@ delete perfil.pix_extra.contrato_encerrado;
 db.receipts.push(...Array(40).fill(r));
 assert.equal((await consultar('historico')).pagamentos.length,10);
 assert.equal((await consultar('historico&limite=99')).pagamentos.length,30);
+
+const original = perfil.pix_extra;
+db.app_settings = [];
+for (const acao of ['resumo','pix_atual','historico','lembretes']) await consultar(acao,403);
+db.app_settings = [{key:'muse_api_real_enabled',value:'true'}];
+await consultar('resumo',403);
+db.app_settings = [{key:'muse_api_real_enabled',value:true}];
+await consultar('resumo');
+perfil.created_at = '2026-12-13T12:00:00-03:00';
+perfil.pix_extra = {muse_demonstracao:true,muse_demo_config:{aluguel_semanal:100,caucao_total:200,caucao_paga:100,veiculo_modelo:"BYD/KING"}};
+db.app_settings = [];
+let leituraReal = 0;
+const fromOriginal=admin.from;
+admin.from=function(tab){if(tab!=='profiles'){leituraReal++;throw Error('Tabelas reais indisponíveis na demo');}return fromOriginal.call(this,tab);};
+const sim=await consultar('resumo');
+assert.equal(sim.demonstracao,true);
+assert.deepEqual([sim.aluguel_semanal.valor,sim.saldo_aluguel.valor,sim.caucao.total.valor,sim.caucao.paga.valor,sim.caucao.restante.valor,sim.saldo.valor],[100,100,200,100,100,200]);
+assert.equal(sim.veiculo.placa,'TESTE');
+assert.equal(sim.veiculo.modelo,'BYD/KING');
+const simPix=await consultar('pix_atual');
+assert.deepEqual([simPix.pagavel,simPix.valor.valor,simPix.copia_e_cola,simPix.qr_code_imagem,simPix.qr_code_expira_em],[false,100,null,null,null]);
+const simHist=await consultar('historico');
+assert.deepEqual(simHist.cobrancas.map(v=>[v.valor.valor,v.situacao]),[[100,'Em aberto'],[200,'Parcial']]);
+assert.equal(simHist.pagamentos.length,1);
+assert.equal(simHist.pagamentos[0].valor.valor,100);
+assert.match(simHist.pagamentos[0].descricao,/caução/);
+assert.equal((await consultar('historico&limite=1')).cobrancas.length,1);
+assert.deepEqual((await consultar('lembretes')).avisos.map(v=>v.tipo),['pix_demonstracao','caucao_pendente']);
+assert.equal(leituraReal,0);
+const antesDemo={...perfil};
+perfil.pix_extra={muse_demonstracao:true};
+assert.equal((await consultar('resumo')).demonstracao,true);
+assert.equal((await consultar('pix_atual')).copia_e_cola,null);
+Object.assign(perfil,antesDemo);
+perfil.pix_extra=original;
+admin.from=fromOriginal;
+perfil.pix_extra={...original,muse_demo_config:{aluguel_semanal:100,caucao_total:200,caucao_paga:100}};
+await consultar('resumo',403);
+db.app_settings=[{key:'muse_api_real_enabled',value:true}];
+assert.equal((await consultar('resumo')).demonstracao,undefined);
+perfil.pix_extra=original;
 while(usos<60) await consultar('resumo');
 await consultar('resumo',429);
 console.log('ok: API individual, saldo, atraso, histórico, revogação e limite');

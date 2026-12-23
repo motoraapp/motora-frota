@@ -75,6 +75,41 @@ async function imagemPix(admin: SupabaseClient, d: Record<string, any>, valor: n
   return { copia_e_cola: codigo, qr_code_imagem: imagem, qr_code_expira_em: null };
 }
 
+
+function demoConfigurada(d: Record<string, any>, cfg: Record<string, any>, acao: string, q: URLSearchParams,
+  resposta: (dados: object) => Response) {
+  const moeda = (v: unknown, padrao: number) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1000000 ? Math.round(v * 100) / 100 : padrao;
+  const aluguel = moeda(cfg.aluguel_semanal, 1500);
+  const pagoAluguel = moeda(cfg.aluguel_semanal, -1) < 0 ? Math.min(aluguel, 1000) : 0;
+  const saldoAluguel = moeda(aluguel - pagoAluguel, 0);
+  const caucao = moeda(cfg.caucao_total, 0), paga = Math.min(caucao, moeda(cfg.caucao_paga, 0));
+  const restante = moeda(caucao - paga, 0), saldo = Math.round((saldoAluguel + restante) * 100) / 100;
+  const inicio = new Date(dia(Date.now()) + "T00:00:00Z");
+  inicio.setUTCDate(inicio.getUTCDate() - (inicio.getUTCDay() + 6) % 7);
+  const quando = (dias: number, hora = "12:00:00") => new Date(+inicio + dias * 86400000).toISOString().slice(0, 10) + "T" + hora + "-03:00";
+  const venc = quando(6, "23:59:59"), detalhes = { aluguel_semanal: reais(aluguel), saldo_aluguel: reais(saldoAluguel),
+    caucao: { total: reais(caucao), paga: reais(paga), restante: reais(restante) }, saldo: reais(saldo),
+    saldo_descricao: "Soma do aluguel semanal e da caução restante; a caução não integra o Pix semanal simulado." };
+  if (acao === "resumo") return resposta({ nome: d.name, veiculo: { modelo: typeof cfg.veiculo_modelo === "string" && /^[a-zA-Z0-9 .\/-]{1,64}$/.test(cfg.veiculo_modelo.trim()) ? cfg.veiculo_modelo.trim() : "Carro de teste", placa: "TESTE" }, status_pagamento: saldoAluguel > 0 ? "Pendente" : "Em dia",
+    ...detalhes, proximo_vencimento: saldoAluguel > 0 ? data(venc) : null, em_atraso: false, dias_atraso: 0, multa: reais(0), juros: reais(0), aguardando_conferencia: false });
+  if (acao === "pix_atual") return resposta({ ativo: saldoAluguel > 0, pagavel: false, valor: reais(saldoAluguel), vencimento: saldoAluguel > 0 ? data(venc) : null,
+    descricao: "Aluguel semanal (demonstração)", copia_e_cola: null, qr_code_imagem: null, qr_code_expira_em: null, mensagem: "Pix fictício, sem código pagável. Caução separada." });
+  if (acao === "lembretes") return resposta({ avisos: [
+    ...(saldoAluguel > 0 ? [{ tipo: "pix_demonstracao", titulo: "Aluguel semanal de teste", texto: "Cobrança fictícia, sem pagamento real.", valor: reais(saldoAluguel), vencimento: data(venc) }] : []),
+    ...(restante > 0 ? [{ tipo: "caucao_pendente", titulo: "Caução de teste", texto: "Saldo separado do aluguel semanal.", valor: reais(restante) }] : []),
+  ] });
+  const limite = Math.min(30, Math.max(1, Math.trunc(Number(q.get("limite"))) || 10));
+  const cobrancas = [
+    { data: data(quando(0)), vencimento: data(venc), valor: reais(aluguel), descricao: "Aluguel semanal (demonstração)", situacao: saldoAluguel === 0 ? "Quitada" : pagoAluguel > 0 ? "Parcial" : "Em aberto" },
+    ...(caucao > 0 ? [{ data: data(quando(-7)), vencimento: null, valor: reais(caucao), descricao: "Caução (demonstração)", situacao: restante === 0 ? "Quitada" : paga > 0 ? "Parcial" : "Em aberto" }] : []),
+  ].slice(0, limite);
+  const pagamentos = [
+    ...(pagoAluguel > 0 ? [{ data: data(quando(0)), valor: reais(pagoAluguel), descricao: "Pagamento fictício do aluguel", situacao: "Confirmado" }] : []),
+    ...(paga > 0 ? [{ data: data(quando(-7)), valor: reais(paga), descricao: "Pagamento fictício da caução", situacao: "Confirmado" }] : []),
+  ].slice(0, limite);
+  return resposta({ ...detalhes, cobrancas, pagamentos });
+}
+
 export async function atender(req: Request, admin: SupabaseClient) {
   if (req.method === "OPTIONS") return new Response(null, { headers, status: 204 });
   if (req.method !== "GET") return erro("Use GET para consultar.", 405);
@@ -102,7 +137,15 @@ export async function atender(req: Request, admin: SupabaseClient) {
     // Conta fictícia, sem lançamentos no financeiro e sem código transferível.
     // A marca vem do perfil e nunca da requisição do Muse.
     const demo = ex.muse_demonstracao === true;
+    if (!demo) {
+      const flag = await admin.from("app_settings").select("value").eq("key", "muse_api_real_enabled").maybeSingle();
+      if (flag.error) throw flag.error;
+      if (flag.data?.value !== true) return erro("Muse disponível somente na demonstração durante o piloto.", 403);
+    }
     const resposta = (dados: object) => json({ ok: true, ...(demo ? { demonstracao: true, aviso: "Simulação sem pagamento real." } : {}), ...dados });
+    const cfg = ex.muse_demo_config;
+    if (demo && cfg && typeof cfg === "object" && !Array.isArray(cfg) && Object.keys(cfg).some(k => ["aluguel_semanal", "caucao_total", "caucao_paga", "veiculo_modelo"].includes(k)))
+      return demoConfigurada(d, cfg, acao, q, resposta);
     if (demo) {
       d.pix_sent_at = d.created_at;
       d.pix_due_at = dia(Date.parse(d.created_at) + 86400000) + "T23:59:59-03:00";
@@ -147,7 +190,7 @@ export async function atender(req: Request, admin: SupabaseClient) {
     }
     if (acao === "resumo") {
       let veiculo = demo ? { modelo: "Carro de teste", placa: "TESTE" } : null;
-      if (d.vehicle_id) {
+      if (!demo && d.vehicle_id) {
         const v = await admin.from("vehicles").select("model,plate").eq("id", d.vehicle_id).is("deleted_at", null).maybeSingle();
         if (v.error) throw v.error;
         if (v.data) veiculo = { modelo: v.data.model, placa: v.data.plate };
