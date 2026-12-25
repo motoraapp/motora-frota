@@ -9,7 +9,9 @@ const compartilhado = stripTypeScriptTypes(readFileSync('supabase/functions/_sha
 const codigo = trecho('const brl =', 'async function secret') +
     compartilhado.slice(compartilhado.indexOf('function atrasoDataBR')).replaceAll('export ', '') +
     'const carregarAtraso = getAtrasoConfig; const saldoAbertoMotorista = (d, cfg) => consultarSaldo(admin, d, cfg);' +
-    trecho('async function salvarQrParcialNoPerfil', 'async function atualizarQrAtrasoMotorista') +
+    'class Aviso extends Error {}\n' +
+    trecho('const FALHA =', 'async function avisar') +
+    trecho('async function salvarQrParcialNoPerfil', 'async function qrAtraso') +
     trecho('async function atualizarPixRestante', 'async function usuarioAuth');
 const agora = Date.parse('2026-12-16T12:00:00-03:00');
 const venc = '2026-12-16T23:59:59-03:00';
@@ -23,22 +25,32 @@ const d = { id: 'd', name: 'Soyer', pix_sent_at: h.sent_at, pix_amount: 1500, pi
     pix_extra: { parcial: {}, parcial_pendente: {}, atraso_qr: {}, asaas: { qr: 'antigo', qrs: ['antigo'] } } };
 const avisos = [], gerados = [];
 let falha = false;
+// Controle dos códigos: as regras reais do banco são testadas em teste-seguranca-pix.mjs.
+const qrs = {
+    travar: async () => 'trava', destravar: async () => {}, dono: async () => null, limpar: async () => ({ achados: [], pendencias: 0 }),
+    async rpc(nome, p) {
+        if (nome === 'motora_qr_versao') return 'v';
+        if (nome === 'motora_qr_vivo') return !!p.p_qr;
+        if (nome === 'motora_qr_encerrar') { for (const k of ['parcial','parcial_pendente','atraso_qr']) delete d.pix_extra[k]; return null; }
+        assert.equal(nome, 'motora_qr_trocar');
+        const ex = { ...d.pix_extra };
+        for (const k of p.p_tirar) delete ex[k];
+        Object.assign(ex, p.p_por, { asaas: { ...ex.asaas, ...p.p_por.asaas, qr: p.p_qr, qrs: [...new Set([p.p_qr, ...ex.asaas.qrs])] } });
+        Object.assign(d, { pix_amount: p.p_valor, pix_code: p.p_codigo, pix_extra: ex });
+        return true;
+    },
+};
 const admin = {
     from(t) {
         return {
             select() { return this; }, delete() { return this; }, eq() { return this; }, lt() {},
             insert() { assert.equal(t, 'pix_restante_em_andamento'); return {}; },
-            single() { return { data: d }; }, order() { return { data: db[t] }; },
+            single() { return { data: d }; }, order() { return { data: db[t] }; }, limit() { return { data: [] }; },
         };
     },
-    rpc(nome, p) {
-        assert.equal(nome, 'asaas_set_partial_qr');
-        Object.assign(d, { pix_amount: p.p_amount, pix_code: p.p_code, pix_extra: p.p_extra });
-        return {};
-    }
 };
-const atualizar = Function('admin','getAtrasoConfig','avisar','criarQrAsaasEUpload','Date',
-    codigo + '\nreturn atualizarPixRestante;')(admin, () => ({}), msg => avisos.push(msg), (_, valor) => {
+const atualizar = Function('qrs','admin','getAtrasoConfig','avisar','criarQrAsaasEUpload','Date',
+    codigo + '\nreturn atualizarPixRestante;')(qrs, admin, () => ({}), msg => avisos.push(msg), (_, valor) => {
         if (falha) throw Error('Asaas indisponível (teste)');
         gerados.push(valor);
         return { qr: { id: 'qr' + gerados.length, payload: 'codigo' + valor } };
@@ -79,9 +91,9 @@ console.log('ok: Pix do restante, dispensa, duplicidade, falha e quitação');
 
 // Mesmo pedido antes e depois do prazo, com pagamentos e notificações simulados.
 const relogio = class extends Date { static now() { return agora; } };
-const pedido = Function('admin', 'getAtrasoConfig', 'avisar', 'criarQrAsaasEUpload', 'Date', 'usuarioAuth', 'json',
+const pedido = Function('qrs', 'admin', 'getAtrasoConfig', 'avisar', 'criarQrAsaasEUpload', 'Date', 'usuarioAuth', 'json',
     codigo + trecho('async function pixParcialMotorista', 'async function autorizarParcial') +
-    '\nreturn pixParcialMotorista;')(admin, () => ({}), msg => avisos.push(msg),
+    '\nreturn pixParcialMotorista;')(qrs, admin, () => ({}), msg => avisos.push(msg),
     (_, valor) => ({ qr: { id: 'parcial' + valor, payload: 'pix' + valor } }), relogio, () => d, x => x);
 const dbOriginal = admin.from;
 admin.from = t => ({
@@ -103,11 +115,11 @@ assert.equal(d.pix_extra.parcial_pendente.valor, 200);
 assert.equal(d.pix_amount, 600);
 
 d.pix_due_at = h.due_at = '2026-12-15T23:59:59-03:00';
-const atraso = Function('admin', 'getAtrasoConfig', 'avisar', 'criarQrAsaasEUpload', 'Date', 'hojeBR',
-    codigo + trecho('async function atualizarQrAtrasoMotorista', 'async function cobrarTodos') +
-    '\nreturn atualizarQrAtrasoMotorista;')(admin, () => ({}), msg => avisos.push(msg),
+const atraso = Function('qrs', 'admin', 'getAtrasoConfig', 'avisar', 'criarQrAsaasEUpload', 'Date', 'hojeBR',
+    codigo + trecho('async function qrAtraso', 'async function cobrarTodos') +
+    '\nreturn atualizarQrAtrasoMotorista;')(qrs, admin, () => ({}), msg => avisos.push(msg),
     (_, valor) => ({ qr: { id: 'atraso', payload: 'pix' + valor } }), relogio, () => '2026-12-16');
-const atualizado = await atraso(d, {});
+const atualizado = await atraso(d.id, {});
 assert.equal(atualizado.principal, 600);
 assert.equal(atualizado.multa, 60);
 assert.equal(atualizado.juros, 0.40);
@@ -130,7 +142,7 @@ const banco = {
     from(t) { return { ...admin.from(t), contains() { return this; }, not() { return this; }, maybeSingle() { return {}; } }; },
     storage: { from: () => ({ upload: async () => ({}) }) },
     rpc(nome, p) {
-        if (nome !== 'registrar_pix_asaas') return admin.rpc(nome, p);
+        assert.equal(nome, 'registrar_pix_asaas');
         db.receipts.push({ id: 'asaas' + recebido, confirmed_at: venc, created_at: venc, ai_result: p.p_result });
         assert.deepEqual(p.p_encargos, []);
         // O gatilho SQL fixa estes encargos uma única vez.
@@ -138,9 +150,9 @@ const banco = {
         return { data: true };
     }
 };
-const webhook = Function('admin', 'getAtrasoConfig', 'avisar', 'criarQrAsaasEUpload', 'Date', 'asaas', 'quemPagou',
+const webhook = Function('qrs', 'admin', 'getAtrasoConfig', 'avisar', 'criarQrAsaasEUpload', 'Date', 'asaas', 'quemPagou',
     codigo + trecho('async function pagamentoRecebido', 'async function atualizarPixRestante') +
-    '\nreturn pagamentoRecebido;')(banco, () => ({}), msg => avisos.push(msg),
+    '\nreturn pagamentoRecebido;')(qrs, banco, () => ({}), msg => avisos.push(msg),
     (_, valor) => ({ qr: { id: 'saldo' + valor, payload: 'pix' + valor } }), relogio,
     () => ({ billingType: 'PIX', status: 'RECEIVED', value: recebido, paymentDate: '2026-12-16' }), () => d);
 assert.equal((await webhook({ id: 'pix1', pixQrCodeId: d.pix_extra.asaas.qr })).restante, 660.40);

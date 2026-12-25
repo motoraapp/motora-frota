@@ -1,6 +1,6 @@
 # Mapa de linhas do código (gerado por ferramentas/mapa.mjs, não edite à mão)
 
-Gerado em 25/12/2026, 10:05:56. Procure aqui com Grep e leia só as linhas indicadas.
+Gerado em 25/12/2026, 10:44:41. Procure aqui com Grep e leia só as linhas indicadas.
 Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 
 ## index.html (14538 linhas)
@@ -1009,6 +1009,17 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 3: camposPix()
 16: pixConfere()
 
+## supabase/functions/_shared/qr.ts (85 linhas)
+
+15: controleQr()
+16: rpc()
+22: travar()
+33: destravar()
+36: pagamentosDe()
+45: dono()
+52: registrar()
+62: limpar()
+
 ## supabase/functions/_shared/saldo.ts (138 linhas)
 
 4: r2()
@@ -1097,49 +1108,63 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 146: resposta()
 205: aviso()
 
-## supabase/functions/motora-asaas/index.ts (604 linhas)
+## supabase/functions/motora-asaas/index.ts (775 linhas)
 
-24: serviceKey()
-30: getAtrasoConfig()
-31: saldoAbertoMotorista()
-33: json()
-35: brl()
-36: r2()
-38: secret()
-43: asaas()
-56: avisar()
-66: hojeBR()
-67: proximoDia()
-74: proximaParcela()
-85: cauParcela()
-94: ajusteVale()
-97: tirarAjustes()
-103: cobrarMotorista()
-116: *valores (mesma regra do Novo Pix)*
-144: *QR code Pix estático com o valor da semana (sem taxa até 100 Pix/mês)*
-147: *atualiza o motorista (o banco cria o histórico e a data de pagamento sozinho)*
-168: criarQrAsaasEUpload()
-191: salvarQrParcialNoPerfil()
-202: atualizarQrAtrasoMotorista()
-238: cobrarTodos()
-269: *pagamento recebido*
-270: quemPagou()
-293: pagamentoRecebido()
-328: atualizarPixRestante()
-403: usuarioAuth()
-412: ehMaster()
-417: pixParcialMotorista()
-478: autorizarParcial()
-524: preparar()
-525: limpa()
-545: processar()
-561: acao "pix_parcial"
-564: acao "autorizar_parcial"
-569: acao "pix_restante"
-572: acao "preparar"
-575: acao "regenerar_saldo"
-578: acao "atualizar_atraso"
-589: acao "cobrar"
+26: serviceKey()
+32: getAtrasoConfig()
+33: saldoAbertoMotorista()
+35: json()
+37: brl()
+38: r2()
+40: secret()
+45: asaas()
+60: semCobranca()
+64: gerarComTrava()
+82: conferirAntes()
+96: limparQrs()
+112: avisar()
+122: hojeBR()
+123: proximoDia()
+130: proximaParcela()
+141: cauParcela()
+150: ajusteVale()
+153: tirarAjustes()
+159: cobrarMotorista()
+172: *valores (mesma regra do Novo Pix)*
+202: *QR code Pix estático com o valor da semana (sem taxa até 100 Pix/mês)*
+205: *atualiza o motorista (o banco cria o histórico e a data de pagamento sozinho)*
+228: criarQrAsaasEUpload()
+253: salvarQrParcialNoPerfil()
+262: atualizarQrAtrasoMotorista()
+263: qrAtraso()
+298: cobrarTodos()
+327: *pagamento recebido*
+328: quemPagou()
+362: pagamentoRecebido()
+371: registrarPagamento()
+428: atualizarPixRestante()
+512: usuarioAuth()
+521: ehMaster()
+526: pixParcialMotorista()
+532: gerarParcial()
+592: autorizarParcial()
+601: responderParcial()
+640: pixDoLink()
+663: conferirQrs()
+678: pixDeTeste()
+688: preparar()
+689: limpa()
+709: processar()
+725: acao "pix_parcial"
+728: acao "autorizar_parcial"
+733: acao "pix_restante"
+738: acao "pix_link"
+739: acao "conferir_qrs"
+740: acao "teste_pix"
+741: acao "preparar"
+744: acao "regenerar_saldo"
+749: acao "atualizar_atraso"
+760: acao "cobrar"
 
 ## supabase/functions/motora-assinatura/index.ts (542 linhas)
 
@@ -1279,13 +1304,14 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 35: aceita()
 43: norm()
 
-## supabase/functions/motora-link/index.ts (65 linhas)
+## supabase/functions/motora-link/index.ts (61 linhas)
 
-9: resposta()
-10: encerrado()
-11: indisponivel()
-13: operar()
-18: atender()
+10: resposta()
+11: encerrado()
+12: indisponivel()
+14: operar()
+20: lerPedido()
+28: atender()
 
 ## supabase/functions/motora-login-as/index.ts (34 linhas)
 
@@ -1517,3 +1543,6 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 - supabase/2026-12-23-remover-claudinho.sql: Remoção exclusiva de Claudinho, sem remover integração do ar ou seus dados.
 - supabase/2026-12-25-link-parcial-ativar.sql: Ativar só depois de confirmar página e função. Sem disparo retroativo.
 - supabase/2026-12-25-link-parcial.sql: Uma credencial por cobrança. Somente a função de servidor pode consultar o resumo.
+- supabase/2026-12-25-seguranca-qrs-ativar.sql: Ligar só depois de publicar motora-asaas e motora-link novas.
+- supabase/2026-12-25-seguranca-qrs-voltar.sql: VOLTAR ATRÁS (só se for preciso). Estado anterior registrado em 25/12/2026, commit c6512d7:
+- supabase/2026-12-25-seguranca-qrs.sql: SEGURANÇA DO PIX PARCIAL (25/12/2026). Não altera valores, cobranças, recibos nem contratos.

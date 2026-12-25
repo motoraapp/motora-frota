@@ -1,5 +1,6 @@
 // Link de uso restrito: só a cobrança atual antes do vencimento. Sem login e sem baixa pelo cliente.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+// Esta função pública não lê a chave do Asaas: o Pix é criado por motora-asaas, com a mesma trava do aplicativo.
 import { pixConfere } from "../_shared/pix.ts";
 import { origensMotora, protegerOrigem } from "../_shared/origens.ts";
 
@@ -15,11 +16,19 @@ async function operar(hash:string, centavos:number|null, extras:Record<string,un
   if(error) throw Error("banco");
   return data;
 }
+// O tamanho é contado na leitura: content-length pode faltar ou mentir.
+async function lerPedido(req:Request) {
+  let texto="",lido=0; const dec=new TextDecoder();
+  for await(const parte of req.body??[]) {
+    lido+=parte.length; if(lido>512) return null;
+    texto+=dec.decode(parte,{stream:true});
+  }
+  try { return JSON.parse(texto); } catch { return null; }
+}
 async function atender(req:Request) {
   if(req.method==="OPTIONS") return new Response(null,{status:204,headers});
   if(req.method!=="POST" || !req.headers.get("content-type")?.startsWith("application/json")) return resposta({erro:"pedido"},400);
-  if(Number(req.headers.get("content-length"))>512) return resposta({erro:"pedido"},400);
-  const body=await req.json().catch(()=>null);
+  const body=await lerPedido(req);
   if(typeof body?.link!=="string" || !/^[a-f0-9]{64}$/.test(body.link)) return encerrado();
   const valor=body.centavos??null;
   if(valor!==null && (!Number.isSafeInteger(valor)||valor<=0||valor>2147483647)) return resposta({erro:"valor"},400);
@@ -28,32 +37,19 @@ async function atender(req:Request) {
   let result=await operar(hash,valor);
   if(!result) return encerrado();
   if(result.reserva && valor!==null) {
-    const {data:rows,error}=await db.from("app_secrets").select("key,value").in("key",["asaas_key","asaas_ambiente","asaas_chave_pix"]);
-    if(error||!rows) return indisponivel();
-    const cfg=Object.fromEntries(rows.map(r=>[r.key,r.value]));
-    if(!cfg.asaas_key||!cfg.asaas_chave_pix) return indisponivel();
-    const base=cfg.asaas_ambiente==="sandbox"?"https://api-sandbox.asaas.com/v3":"https://api.asaas.com/v3";
-    const expirationSeconds=Math.floor((Date.parse(result.vencimento)-Date.now())/1000)-2;
-    if(!(expirationSeconds>0)) return encerrado();
-    const api=await fetch(base+"/pix/qrCodes/static",{
-      method:"POST",signal:AbortSignal.timeout(15000),
-      headers:{"access_token":cfg.asaas_key,"Content-Type":"application/json","User-Agent":"MOTORA"},
-      body:JSON.stringify({addressKey:cfg.asaas_chave_pix,value:valor/100,format:"ALL",expirationSeconds,allowsMultiplePayments:false,description:"MOTORA aluguel semanal"})
+    const {data,error}=await db.from("app_secrets").select("value").eq("key","cron_token").maybeSingle();
+    if(error||!data?.value) return indisponivel();
+    const api=await fetch(Deno.env.get("SUPABASE_URL")+"/functions/v1/motora-asaas",{
+      method:"POST",signal:AbortSignal.timeout(75000),
+      headers:{"x-cron-token":data.value,"Content-Type":"application/json"},
+      body:JSON.stringify({acao:"pix_link",hash,centavos:valor,reserva:result.reserva,motorista:result.motorista,vencimento:result.vencimento})
     });
     if(!api.ok) return indisponivel();
-    const qr=await api.json();
-    if(!qr.id||!pixConfere(qr.payload,valor/100)) return indisponivel();
-    let path=null;
-    if(qr.encodedImage) {
-      const img=Uint8Array.from(atob(qr.encodedImage),c=>c.charCodeAt(0));
-      const arquivo=result.motorista+"/pix-qr-asaas-"+Date.now()+".png";
-      const upload=await db.storage.from("docs").upload(arquivo,img,{contentType:"image/png"});
-      if(!upload.error) path=arquivo;
-    }
-    result=await operar(hash,valor,{p_reserva:result.reserva,p_qr:qr.id,p_codigo:qr.payload,p_path:path});
+    result=(await api.json()).resultado;
+    if(result?.erro==="indisponivel") return indisponivel();
   }
   if(!result) return encerrado();
-  if(result.erro) return resposta({erro:result.erro},result.erro==="limite"?429:409);
+  if(result.erro) return resposta({erro:result.erro,segundos:result.segundos},["limite","aguarde"].includes(result.erro)?429:409);
   if(result.reserva||!result.vencimento||Date.parse(result.vencimento)<=Date.now()) return encerrado();
   if(result.codigo&&!pixConfere(result.codigo,result.valor/100)) return indisponivel();
   const {nome,modelo,placa,total,saldo,aguardando,vencimento,codigo,valor:centavos}=result;
