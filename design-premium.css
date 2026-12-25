@@ -1,6 +1,6 @@
 /* ==========================================================================
    MOTORA — sistema de design
-   Azul e grafite. Só muda aparência: nenhum id, função ou fluxo depende daqui.
+   Azul-marinho e verde. Só muda aparência: nenhum id, função ou fluxo depende daqui.
    Para mudar o visual do app inteiro, altere as variáveis abaixo.
    ========================================================================== */
 
@@ -14,33 +14,33 @@ html[data-skin] {
   --sidebar: 244px;
 }
 html[data-skin][data-theme="tnd"] {
-  --bg: #0d1015; --bar: rgba(19, 23, 30, .78); --bar-solid: #13171e; --card: #171b23; --card-2: #1f242e;
+  --bg: #091b29; --bar: rgba(16, 38, 56, .78); --bar-solid: #102638; --card: #102b3b; --card-2: #183748;
   --line: rgba(255, 255, 255, .08); --line-strong: rgba(255, 255, 255, .14);
-  --text: #f3f5f8; --muted: #98a2b3; --faint: #858fa1;
-  --accent: #2a6fe8; --accent-text: #6ba4ff; --on-accent: #fff; --accent-tint: rgba(47, 123, 246, .15);
-  --pay: #16834a; --on-pay: #fff; --good: #3ddc84; --good-tint: rgba(61, 220, 132, .13);
+  --text: #f3f5f8; --muted: #aec5cf; --faint: #9ab5c1;
+  --accent: #008068; --accent-text: #54e2b9; --on-accent: #fff; --accent-tint: rgba(40, 208, 167, .15);
+  --pay: #007961; --on-pay: #fff; --good: #3ddc84; --good-tint: rgba(61, 220, 132, .13);
   --bad: #ff7a70; --bad-solid: #d6342b; --bad-tint: rgba(255, 92, 82, .14);
   --warn: #f6c453; --warn-solid: #e2a92c; --warn-tint: rgba(246, 196, 83, .14);
   --btn2: rgba(255, 255, 255, .08); --soft2: rgba(255, 255, 255, .04); --input: rgba(255, 255, 255, .06);
   --radius: var(--r-lg);
   --shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 8px 24px rgba(0, 0, 0, .22);
   --shadow-pop: 0 24px 70px rgba(0, 0, 0, .55);
-  --glow: radial-gradient(900px 520px at 50% -160px, rgba(47, 123, 246, .24), transparent 70%);
+  --glow: radial-gradient(900px 520px at 50% -160px, rgba(40, 208, 167, .24), transparent 70%);
   color-scheme: dark;
 }
 html[data-skin][data-theme="tn"] {
-  --bg: #eff1f5; --bar: rgba(255, 255, 255, .8); --bar-solid: #fff; --card: #fff; --card-2: #f5f6f9;
-  --line: rgba(15, 23, 42, .08); --line-strong: rgba(15, 23, 42, .16);
-  --text: #12161d; --muted: #5d6778; --faint: #687183;
-  --accent: #2563eb; --accent-text: #1d55cf; --on-accent: #fff; --accent-tint: rgba(37, 99, 235, .1);
-  --pay: #16834a; --on-pay: #fff; --good: #137a41; --good-tint: rgba(23, 138, 75, .11);
+  --bg: #f3f6f8; --bar: rgba(255, 255, 255, .8); --bar-solid: #fff; --card: #fff; --card-2: #f6f9fa;
+  --line: #dfe6e9; --line-strong: rgba(15, 23, 42, .16);
+  --text: #132a3b; --muted: #586e7a; --faint: #596f7a;
+  --accent: #007961; --accent-text: #006b56; --on-accent: #fff; --accent-tint: rgba(0, 121, 97, .1);
+  --pay: #007961; --on-pay: #fff; --good: #056854; --good-tint: rgba(0, 145, 112, .11);
   --bad: #cf2c22; --bad-solid: #d9342a; --bad-tint: rgba(217, 52, 42, .1);
   --warn: #93650a; --warn-solid: #d99a1c; --warn-tint: rgba(217, 154, 28, .15);
   --btn2: rgba(15, 23, 42, .06); --soft2: rgba(15, 23, 42, .03); --input: #fff;
   --radius: var(--r-lg);
-  --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px rgba(15, 23, 42, .05);
+  --shadow: 0 4px 12px #0d2c4105, 0 1px 2px #0d2c4104;
   --shadow-pop: 0 24px 70px rgba(15, 23, 42, .24);
-  --glow: radial-gradient(900px 520px at 50% -160px, rgba(37, 99, 235, .14), transparent 70%);
+  --glow: radial-gradient(900px 520px at 50% -160px, rgba(0, 121, 97, .14), transparent 70%);
   color-scheme: light;
 }
 
@@ -67,7 +67,7 @@ html[data-skin][data-design] .bg-emerald-600, html[data-skin][data-design] .bg-g
 html[data-skin][data-design] .bg-red-600, html[data-skin][data-design] .bg-red-500 { background: var(--bad-solid) !important; color: #fff !important; }
 html[data-skin][data-design] .bg-amber-600, html[data-skin][data-design] .bg-orange-600, html[data-skin][data-design] .bg-amber-500, html[data-skin][data-design] .bg-orange-500, html[data-skin][data-design] .bg-yellow-500 { background: var(--warn-solid) !important; color: #1b1405 !important; }
 html[data-skin][data-design] .shadow-lg, html[data-skin][data-design] .shadow-xl, html[data-skin][data-design] .shadow-md { box-shadow: var(--shadow) !important; }
-html[data-skin][data-design] [class*="shadow-blue-"] { box-shadow: 0 8px 22px rgba(47, 123, 246, .28) !important; }
+html[data-skin][data-design] [class*="shadow-blue-"] { box-shadow: 0 8px 22px rgba(40, 208, 167, .28) !important; }
 
 html[data-skin][data-design] [class*="bg-emerald-50"], html[data-skin][data-design] [class*="bg-emerald-100"], html[data-skin][data-design] [class*="bg-green-50"], html[data-skin][data-design] [class*="bg-green-100"], html[data-skin][data-design] [class*="dark:bg-emerald-9"], html[data-skin][data-design] [class*="dark:bg-green-9"] { background: var(--good-tint) !important; }
 html[data-skin][data-design] [class*="bg-red-50"], html[data-skin][data-design] [class*="bg-red-100"], html[data-skin][data-design] [class*="dark:bg-red-9"] { background: var(--bad-tint) !important; }
@@ -87,7 +87,7 @@ html[data-skin][data-design] .border-blue-600 { border-color: var(--accent) !imp
 html[data-skin][data-design] header { background: var(--bar-solid) !important; border-bottom: 1px solid var(--line) !important; box-shadow: none !important; }
 html[data-skin] header > div { height: 58px; }
 html[data-skin] header h1 { font-size: var(--fs-title) !important; letter-spacing: .04em !important; font-weight: 700; }
-html[data-skin] header .bg-blue-600 { width: 36px; height: 36px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 11px !important; background: linear-gradient(160deg, #4b90fb, #1f62d8) !important; }
+html[data-skin] header .bg-blue-600 { width: 36px; height: 36px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 11px !important; background: var(--accent) !important; }
 html[data-skin] header .bg-blue-600 i { font-size: 16px; }
 html[data-skin] #lastUpdated { display: none; }
 html[data-skin] #btnLogout, html[data-skin] #btnNotif { border-radius: 999px !important; min-height: 36px; }
@@ -96,7 +96,7 @@ html[data-skin] body.no-header header { display: none; }
 
 /* ---------- 5. Login ---------- */
 html[data-skin] #secLogin { max-width: 380px; margin-top: max(7vh, 28px); animation: sobe var(--t-med) var(--ease) both; }
-html[data-skin] #secLogin img { width: 84px; height: 84px; border-radius: 22px; box-shadow: 0 18px 46px rgba(47, 123, 246, .32); }
+html[data-skin] #secLogin img { width: 84px; height: 84px; border-radius: 22px; box-shadow: 0 18px 46px rgba(40, 208, 167, .32); }
 html[data-skin] #secLogin h2 { font-size: var(--fs-hero); letter-spacing: .02em; font-weight: 700; margin-top: 18px; }
 html[data-skin] #secLogin .rounded-2xl { padding: 24px !important; border-radius: var(--r-xl) !important; }
 html[data-skin] #secLogin button[type=submit] { min-height: 52px; border-radius: var(--r-md) !important; font-size: 16px; font-weight: 600; }
@@ -384,3 +384,73 @@ html[data-skin][data-design] .blink-red { animation: none !important; background
 html[data-skin] :is(input, select, textarea, [role="button"]):focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 html[data-skin] :is(#finCards, #appTotals) > * { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 360px) { html[data-skin] .motGrade { grid-template-columns: minmax(0, 1fr); } html[data-skin] .motTopo { flex-wrap: wrap; } html[data-skin] .motSituacao { max-width: 100%; } }
+
+/* Identidade Motora */
+html[data-skin][data-design] header {
+  background:#102638 !important; color:#fff; border-color:#214151 !important;
+}
+html[data-skin] header #headerRoleSubtitle { color:#c6dce5 !important; line-height:1.2; overflow-wrap:anywhere }
+html[data-skin] header > div > div:first-child { gap:8px; min-width:0 }
+html[data-skin] header > div > div:last-child { gap:6px; flex-shrink:0 }
+html[data-skin][data-design] header #btnLogout { color:#ffb7b1 !important; background:#493742 !important }
+html[data-skin][data-design] header #btnNotif { color:#ffe7aa !important; background:#4a4035 !important }
+html[data-skin][data-design] #secLogin .rounded-2xl { border-radius:21px !important }
+html[data-skin] #secLogin h2 { margin-top:10px }
+html[data-skin] #masterSaudacao { letter-spacing:-.04em }
+html[data-skin] .motCard:not(.atraso) { background:var(--card); box-shadow:var(--shadow) }
+html[data-skin] .motCard .motTopo { flex-wrap:wrap; gap:10px }
+html[data-skin] .motTopo .flex-1 { min-width:120px }
+html[data-skin][data-design] #folhaPix .text-gray-900 {color:var(--text) !important}
+html[data-skin][data-design] :is(#folhaPixQr,#pixQrContainer) { background:#fff !important; overflow:hidden; padding:5px; border-radius:14px }
+html[data-skin][data-design] #drvValorParcial { font-size:23px; font-weight:650; letter-spacing:-.02em; padding:14px !important }
+html[data-skin] #drvParcialActions label { font-size:16px; font-weight:650 }
+html[data-skin][data-design] #drvChargeAmount { font-size:clamp(26px,7.3vw,36px); overflow-wrap:anywhere }
+html[data-skin] #drvChargeAmount span { display:block; letter-spacing:0; margin-top:5px }
+html[data-skin] #drvParcialNotice { line-height:1.5; font-size:14px }
+html[data-skin] #drvParcialActions button { min-height:48px }
+@media(max-width:480px) {
+  html[data-skin] header > div { height:auto; min-height:62px; padding:6px 12px; gap:4px }
+  html[data-skin] header h1 { font-size:17px !important }
+  html[data-skin] header #headerRoleSubtitle { font-size:11px }
+  html[data-skin] header #btnStatusToggle { padding:6px 10px !important; font-size:12px; gap:4px }
+  html[data-skin] header .bg-blue-600 { flex:none; width:30px; height:30px }
+}
+/* Perfil do motorista e fotos de referência da frota */
+.frotaCapa {
+  position:relative; isolation:isolate; overflow:hidden; container-type:inline-size; display:flex; flex-direction:column;
+  justify-content:center; align-items:flex-start; gap:5px; min-height:154px; padding:20px 51% 20px 19px;
+  color:#fff; background:url("frota/cidade.svg") right bottom / auto 100% no-repeat, linear-gradient(116deg,#102c41 15%,#135452);
+  font:500 14px/1.35 var(--font,Arial,sans-serif);
+}
+.frotaCapa .frotaValor { font-size:clamp(16px,16cqi,32px); font-weight:750; line-height:1.18; letter-spacing:-.04em; overflow-wrap:anywhere }
+.frotaCapa .frotaLegenda { color:#cceae6; font-size:13px }
+.frotaCapa .frotaData { color:#dcfff4; font-size:13px; margin-top:5px }
+.frotaAuto { display:block; object-fit:contain; width:100%; height:100% }
+.frotaCapa .frotaAuto { position:absolute; right:1%; bottom:0; width:51%; height:auto; max-width:255px; max-height:100%; object-position:center bottom; filter:drop-shadow(0 6px 4px #05182b50); z-index:-1 }
+.frotaAuto.palio { transform:scaleX(-1) }
+.frotaAuto.hb20s { transform:scaleX(-1); filter:brightness(.73) }
+.frotaCapa .frotaAuto.hb20s { filter:brightness(.73) drop-shadow(0 6px 5px #05182b80) }
+.frotaCapa .frotaAuto.dolphin { right:0; bottom:0; width:55% }
+@media(min-width:600px) {
+  .frotaCapa { min-height:180px; padding-left:28px; padding-right:48% }
+}
+html[data-skin][data-design] #secDriverPanel:not(.hidden) { gap:16px }
+html[data-skin][data-design] #secDriverPanel > #drvPerfil {
+  order:-3; overflow:hidden; padding:0 !important; border-radius:20px !important; box-shadow:var(--shadow);
+}
+html[data-skin] #drvPerfil .frotaIdentidade { gap:10px; padding:16px 18px }
+html[data-skin] .frotaIdentidade > div:first-child { gap:11px; min-width:0; overflow-wrap:anywhere }
+html[data-skin] #drvPerfil #drvVehicleName { font-size:14px; font-weight:500; color:var(--muted); letter-spacing:0 }
+html[data-skin] #drvVehicleDetails { font-size:13px }
+html[data-skin] #drvNomePerfil { font-size:17px; font-weight:700; letter-spacing:-.02em }
+html[data-skin] #drvPhoto { width:46px; height:46px; font-size:17px; border-radius:50% !important }
+html[data-skin] #drvPerfil.comCarro #drvPhoto + div, html[data-skin] #drvPhoto:not(.hidden) + div { display:none }
+html[data-skin] #drvResumoSemana { margin:0 18px; border-top:1px solid var(--line); padding:10px 0 12px }
+html[data-skin] #drvResumoSemana p { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; color:var(--muted); font-size:14px; padding:3px 0 }
+html[data-skin] #drvResumoSemana b { color:var(--text) }
+html[data-skin] .motCard > .frotaCapa { margin:-16px -16px 2px; border-radius:19px 19px 0 0 }
+html[data-skin] td .frotaAuto { height:76px; width:134px; margin:0; max-width:100% }
+html[data-skin] td .frotaAuto.palio { object-fit:cover }
+/* Alinhar as rodas à pista, compensando a margem transparente de cada foto. */
+.frotaCapa .frotaAuto.palio { bottom:50%; transform:translateY(59%) scaleX(-1); max-height:none }
+.frotaCapa .frotaAuto.hb20s { transform:rotate(-3deg) scaleX(-1); bottom:2% }

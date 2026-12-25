@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 410 204" preserveAspectRatio="xMaxYMax meet" class="art" aria-hidden="true">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#51e6bd" stop-opacity=".55"/><stop offset="1" stop-color="#4ccea9" stop-opacity=".03"/></linearGradient>
+</defs>
+<circle cx="327" cy="99" r="75" fill="url(#sky)"/>
+<g fill="none" stroke="#7feeda" opacity=".14"><circle cx="327" cy="99" r="87"/><circle cx="327" cy="99" r="99"/></g>
+<path fill="#1d6365" d="M199 160v-27h36V92h18V68h16v43h14V82h17V49l9-8 10 8v44h16V69h20v35h16V52h18v41h21v76z"/>
+<path fill="#134756" d="M176 169v-24h35v-33h20v13h23V92h22v25h27V80h24v27h14V91h18V77h21v38h13V72h17v99z"/>
+<path fill="#8eeada" opacity=".3" d="M311 52h2v20h-2zM316 52h1v20h-1zm59 5h2v15h-2zm-14 27h13v2h-13zm0 5h13v2h-13zm-102 9h11v2h-11zm0 6h11v2h-11z"/>
+<path d="M0 184 410 142v62H0z" fill="#0e2638" opacity=".82"/><path d="m0 175 410-34M13 204l397-44" stroke="#70d1cc" opacity=".28"/><path d="m95 204 340-36" stroke="#dbffff" stroke-dasharray="70 27" stroke-width="2" opacity=".35"/>
+</svg>

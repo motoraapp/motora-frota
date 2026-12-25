@@ -21,6 +21,7 @@ Funções do Supabase: o código fica em `supabase/functions/<nome>/`. Para publ
 | Trocar minha senha | seção "TROCAR MINHA SENHA", `#modalSenha` |
 | Modo demonstração (dados fictícios) | `demoBuild` (dados), `demoClient` (banco falso), `demoDocBlob` (documentos desenhados), `abrirDemo`, `trocarDemo`, `demoBanner`, `#secDemoEscolha`, `demoAssistente` (IA falsa) |
 | Carregar dados do banco | `reload` |
+| Fotos dos carros no perfil | `fotoDaFrota`, `imagemDaFrota`, `capaDaFrota` em `index.html`, imagens em `frota/` e estilos em `design-premium.css`. |
 | Visual, temas e aparência | `design-premium.css` (variáveis no topo; seção 19 = regras da revisão de 12/11); `applyDesign`, `fillDesignCfg`, `saveDesign` |
 | Janela de confirmação do app (no lugar de confirm/prompt) | `#uiDialogo`, `uiDialogo`, `uiConfirm`, `uiPrompt` |
 | Cartões dos motoristas (lista do dono) | `#tblDriversList` em `renderMasterPanel`, `marcarSituacao`, `confirmReceipt`, `rejectReceipt`, `receiptMasterBox` |

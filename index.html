@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="pt-BR" class="dark notranslate" translate="no" data-skin="motora" data-design="novo" data-theme="tnd">
+<html lang="pt-BR" class="notranslate" translate="no" data-skin="motora" data-design="novo" data-theme="tn">
 <head>
     <meta charset="UTF-8">
     <meta name="google" content="notranslate">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#13171e">
+    <meta name="theme-color" content="#102638">
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" href="icon-192.png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -277,14 +277,16 @@
         <section id="secDriverPanel" class="hidden space-y-6">
             <div id="viewAsBanner" class="hidden"></div>
             <!-- Card do Veículo Vinculado -->
-            <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
-                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div id="drvPerfil" class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700">
+                <div id="drvFrota"></div>
+                <div class="frotaIdentidade flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div class="flex items-center gap-4">
                         <div id="drvPhoto" class="hidden w-16 h-20 rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-700 shrink-0 flex items-center justify-center text-2xl font-bold text-gray-500"></div>
                         <div class="p-3 bg-blue-100 dark:bg-gray-700 text-blue-600 dark:text-blue-400 rounded-xl">
                             <i class="fa-solid fa-car text-2xl"></i>
                         </div>
                         <div>
+                            <b id="drvNomePerfil"></b>
                             <h2 class="text-xl font-bold" id="drvVehicleName">Sem Veículo Vinculado</h2>
                             <p class="text-sm text-gray-500 dark:text-gray-400" id="drvVehicleDetails">Placa: - | Modelo: -</p>
                         </div>
@@ -293,6 +295,7 @@
                         <!-- Renderizado via JS: Status "Em dia" ou "Em atraso" -->
                     </div>
                 </div>
+                <div id="drvResumoSemana" class="hidden"></div>
             </div>
 
             <!-- Perfil do motorista: caução (pago e quanto falta) e previsão da próxima semana (quando em dia) -->
@@ -385,7 +388,7 @@
                     <div id="drvPayHeader" class="flex flex-col md:flex-row justify-between gap-6 border-b border-gray-100 dark:border-gray-700 pb-6">
                         <div>
                             <h3 class="font-bold text-lg mb-1">Pagamento</h3>
-                            <p class="text-sm text-gray-500 dark:text-gray-400">Pague pelo QR code ou pelo copia e cola e depois envie o comprovante aqui.</p>
+                            <p class="text-sm text-gray-500 dark:text-gray-400">Use o QR Code ou o Pix copia e cola.</p>
                             <p id="drvDueText" class="text-sm font-semibold mt-2"></p>
                         </div>
                         <div class="flex items-center gap-2 bg-gray-50 dark:bg-gray-700/50 p-4 rounded-xl border border-gray-200 dark:border-gray-600">
@@ -976,9 +979,9 @@
                 <p class="text-xs text-gray-500 dark:text-gray-400">Escolha o tema de cada um. O dos motoristas vale para todos os motoristas.</p>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div><label class="block text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">Painel do dono</label>
-                        <select id="cfgDesignMaster" class="w-full p-2.5 text-sm rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 outline-none"><option value="escuro">Escuro (grafite)</option><option value="claro">Claro</option><option value="auto">Seguir o celular</option></select></div>
+                        <select id="cfgDesignMaster" class="w-full p-2.5 text-sm rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 outline-none"><option value="escuro">Escuro (azul-marinho)</option><option value="claro">Claro</option><option value="auto">Seguir o celular</option></select></div>
                     <div><label class="block text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">App dos motoristas</label>
-                        <select id="cfgDesignDriver" class="w-full p-2.5 text-sm rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 outline-none"><option value="escuro">Escuro (grafite)</option><option value="claro">Claro</option><option value="auto">Seguir o celular</option></select></div>
+                        <select id="cfgDesignDriver" class="w-full p-2.5 text-sm rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 outline-none"><option value="escuro">Escuro (azul-marinho)</option><option value="claro">Claro</option><option value="auto">Seguir o celular</option></select></div>
                 </div>
                 <button onclick="saveDesign(this)" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm">Salvar aparência</button>
             </div>
@@ -2327,7 +2330,7 @@
             const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
             const pick = (a, b) => Math.round((a + rnd() * (b - a)) * 100) / 100;
             const db = { profiles: [], vehicles: [], receipts: [], pix_history: [], vehicle_expenses: [], expense_types: [], inspection_photos: [], vehicle_inspections: [],
-                terms_acceptances: [], app_earnings: [], app_expenses: [], app_days_off: [], rental_contracts: [], rental_contract_history: [], app_settings: [{ key: 'design', value: { master: 'novo', motorista: 'novo' } }], __docs: [] };
+                terms_acceptances: [], app_earnings: [], app_expenses: [], app_days_off: [], rental_contracts: [], rental_contract_history: [], app_settings: [{ key: 'design', value: { master: 'claro', motorista: 'claro' } }], __docs: [] };
             const doc = p => { db.__docs.push(p); return p; };
             const ago = days => now - days * 86400000;
             const master = { id: 'demo-master', role: 'master', name: 'Dono (demonstração)', username: 'teste@motora.app', payment_status: 'Em dia',
@@ -2342,9 +2345,9 @@
             ] });
 
             const V = [
-                { id: 'demo-v1', brand: 'Fiat', model: 'FIAT/ARGO DRIVE 1.0', version: 'Drive 1.0 Flex', plate: 'DMO1A11', color: 'Prata', year: '2022/2023', manufacture_year: '2022', model_year: '2023', renavam: '01234567891', chassi: '9BD358A1HNY000001', fuel: 'Flex', mileage: 48200 },
-                { id: 'demo-v2', brand: 'Chevrolet', model: 'CHEVROLET/ONIX 1.0', version: 'LT 1.0', plate: 'DMO2B22', color: 'Branco', year: '2021/2022', manufacture_year: '2021', model_year: '2022', renavam: '01234567892', chassi: '9BGKS48U0NG000002', fuel: 'Flex', mileage: 61500 },
-                { id: 'demo-v3', brand: 'Hyundai', model: 'HYUNDAI/HB20 1.0M', version: 'Sense 1.0', plate: 'DMO3C33', color: 'Preto', year: '2022/2022', manufacture_year: '2022', model_year: '2022', renavam: '01234567893', chassi: '9BHBG51CAKP000003', fuel: 'Flex', mileage: 54100 },
+                { id: 'demo-v1', brand: 'Fiat', model: 'FIAT/PALIO ATTRACTIVE', version: 'Attractive 1.4', plate: 'DMO1A11', color: 'Branco', year: '2015/2015', manufacture_year: '2015', model_year: '2015', renavam: '01234567891', chassi: '9BD358A1HNY000001', fuel: 'Flex', mileage: 48200 },
+                { id: 'demo-v2', brand: 'Hyundai', model: 'HYUNDAI/HB20S', version: 'Sedan', plate: 'DMO2B22', color: 'Cinza', year: '2024/2024', manufacture_year: '2024', model_year: '2024', renavam: '01234567892', chassi: '9BGKS48U0NG000002', fuel: 'Flex', mileage: 61500 },
+                { id: 'demo-v3', brand: 'BYD', model: 'BYD/DOLPHIN GS', version: 'GS', plate: 'DMO3C33', color: 'Cinza', year: '2027/2027', manufacture_year: '2027', model_year: '2027', renavam: '01234567893', chassi: '9BHBG51CAKP000003', fuel: 'Elétrico', mileage: 54100 },
                 { id: 'demo-v4', brand: 'Renault', model: 'RENAULT/KWID ZEN 1.0', version: 'Zen 1.0', plate: 'DMO4D44', color: 'Vermelho', year: '2023/2023', manufacture_year: '2023', model_year: '2023', renavam: '01234567894', chassi: '93YRBB003PJ000004', fuel: 'Flex', mileage: 31900 },
             ];
             const RENT = { 'demo-v1': 650, 'demo-v2': 500, 'demo-v3': 620, 'demo-v4': 550 };
@@ -3347,18 +3350,18 @@
         function toggleDarkMode() { openThemes(); }
 
         // ===== DESIGN NOVO / ANTIGO (escolhido pelo dono; o dos motoristas fica no banco e vale para todos) =====
-        let designCfg = { master: 'escuro', motorista: 'escuro' };
+        let designCfg = { master: 'claro', motorista: 'claro' };
         async function loadDesignCfg() {
             try {
                 const { data } = await sb.from('app_settings').select('value').eq('key', 'design').maybeSingle();
-                designCfg = { master: 'escuro', motorista: 'escuro', ...((data && data.value) || {}) };
+                designCfg = { master: 'claro', motorista: 'claro', ...((data && data.value) || {}) };
             } catch (e) {}
             return designCfg;
         }
         function applyDesign() {
             const role = state.profile ? state.profile.role : null;
             const which = !role ? lsGet('motora_design_last') : (role === 'master' ? designCfg.master : designCfg.motorista);
-            const pref = which === 'claro' || which === 'auto' ? which : 'escuro'; // valores antigos (novo/antigo) viram escuro
+            const pref = which === 'escuro' || which === 'auto' ? which : 'claro';
             const root = document.documentElement;
             root.dataset.design = 'novo';
             if (role) lsSet('motora_design_last', pref);
@@ -3366,7 +3369,7 @@
             root.dataset.theme = dark ? 'tnd' : 'tn';
             root.classList.toggle('dark', dark);
             const meta = document.querySelector('meta[name="theme-color"]');
-            if (meta) meta.content = dark ? '#13171e' : '#ffffff';
+            if (meta) meta.content = '#102638';
             const showM = role === 'master';
             document.getElementById('masterNav').classList.toggle('ativo', showM);
             document.body.classList.toggle('com-nav', !!role);
@@ -3380,7 +3383,7 @@
             document.getElementById('mnDrv').classList.toggle('atual', !v && !c);
         }
         function fillDesignCfg() {
-            const v = x => (x === 'claro' || x === 'auto') ? x : 'escuro';
+            const v = x => (x === 'escuro' || x === 'auto') ? x : 'claro';
             document.getElementById('cfgDesignMaster').value = v(designCfg.master);
             document.getElementById('cfgDesignDriver').value = v(designCfg.motorista);
         }
@@ -4025,6 +4028,42 @@
         async function drvMuseAlterar(gerar){const id=drvMuseId(),v=drvMuseVersao;if(!id||drvMuseOwner!==id||drvMuseBusy||drvMuseEl('Ajustes').classList.contains('hidden'))return;if(!await uiConfirm(gerar?'Gerar uma nova chave desativa imediatamente a anterior.':'Revogar interrompe a conexão do Muse.',{titulo:gerar?'Gerar chave individual?':'Revogar chave?',sim:gerar?'Gerar chave':'Revogar',perigo:!gerar}))return;if(v!==drvMuseVersao||drvMuseId()!==id||drvMuseBusy)return;drvMuseBusy=true;drvMuseLimparChave();drvMuseEl('Gerar').disabled=drvMuseEl('Revogar').disabled=true;try{const {data,error}=await sb.rpc(gerar?'motorista_gerar_chave_api':'motorista_revogar_chave_api');if(v!==drvMuseVersao||drvMuseId()!==id)return;if(error)throw error;if(gerar){if(!/^mtr_live_[a-f0-9]{64}$/.test(data||''))throw Error('resposta inválida');if(drvMuseEl('Ajustes').open&&document.visibilityState==='visible'){drvMuseEl('Chave').textContent=data;drvMuseEl('Unica').classList.remove('hidden');}}else showToast('Chave revogada.');}catch{if(v===drvMuseVersao)showToast('Não foi possível confirmar. Confira o status da chave.','error');}finally{if(v===drvMuseVersao){drvMuseBusy=false;await drvMuseStatus();}}}
         async function drvMuseCopiar(prompt){if(!drvMuseId()||drvMuseOwner!==drvMuseId()||drvMuseEl('Ajustes').classList.contains('hidden')||!drvMuseEl('Ajustes').open||document.visibilityState!=='visible')return;const texto=prompt?'Conecte ao serviço MOTORA em https://epswrtcwszhbapaxdpzz.supabase.co/functions/v1/motora-api-motorista. Use GET com ?acao=resumo, pix_atual, historico ou lembretes. Configure x-api-key somente no campo seguro da conexão. Nunca envie a chave na conversa. Para Pix, mostre valor e vencimento e QR se disponível; depois envie o código copia e cola sozinho. Em demonstração não envie código pagável. Consulte o serviço antes de informar valores.':drvMuseEl('Chave').textContent;if(!texto)return;try{await navigator.clipboard.writeText(texto);showToast(prompt?'Prompt copiado sem chave.':'Chave copiada. Cole somente na configuração segura.');}catch{showToast('Não foi possível copiar.','error');}}
         document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')drvMuseOcultarChave();else if(drvMuseId())drvMuseStatus();});
+        // Fotos ilustrativas locais. Não confundir o sedã com o hatch ou o Dolphin com o Mini.
+        function fotoDaFrota(v) {
+            if (!v) return '';
+            const nome = [v.model, v.version].join(' ').toUpperCase().replace(/[^A-Z0-9]/g, '');
+            const cor = String(v.color || '').toUpperCase();
+            const anos = String(v.model_year || v.year || '').match(/(?:19|20)\d{2}/g);
+            const combina = (ano, cores) => (!anos || anos[anos.length - 1] === ano) && (!cor.trim() || cores.test(cor));
+            if (nome.includes('PALIO') && !/WEEK|ADVENTURE|SPORTING|FIRE/.test(nome) && combina('2015', /BRANC|WHITE/)) return 'palio.png';
+            if (/HB20S(?!ENSE|PORT)/.test(nome) && combina('2024', /CINZA|GRAY|GREY|GRAFITE/)) return 'hb20s.png';
+            if (nome.includes('DOLPHIN') && !/MINI|PLUS/.test(nome) && combina('2027', /CINZA|GRAY|GREY|GRAFITE/)) return 'dolphin.webp';
+            return '';
+        }
+
+        function imagemDaFrota(v) {
+            const foto = fotoDaFrota(v);
+            return foto ? `<img class="frotaAuto ${foto.split('.')[0]}" src="frota/${foto}" alt="Imagem ilustrativa de ${esc(v.model)}" loading="lazy">` : '';
+        }
+
+        function capaDaFrota(v, d, valores) {
+            const imagem = imagemDaFrota(v);
+            if (!imagem || d.pix_extra?.contrato_encerrado) return '';
+            const saldo = valores?.abertoTotal || 0;
+            const cobrar = saldo > 0 && !d.pix_extra?.sem_cobranca;
+            const vence = d.pix_due_at && new Date(d.pix_due_at);
+            const data = cobrar && valores.total > 0 && vence > new Date()
+                ? 'Em atraso: ' + fmtMoney(valores.total)
+                : cobrar && vence && Number.isFinite(+vence)
+                ? (Date.now() > +vence ? 'Venceu em ' : 'Vence em ') + vence.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day:'2-digit', month:'2-digit' })
+                : '';
+            return `<div class="frotaCapa">
+                <span class="frotaLegenda">${cobrar ? 'Saldo em aberto' : 'Veículo vinculado'}</span>
+                <b class="frotaValor">${cobrar ? fmtMoney(saldo) : esc(v.plate || v.model)}</b>
+                ${data ? `<span class="frotaData">${data}</span>` : ''}
+                ${imagem}</div>`;
+        }
+
         function renderDriverPanel() {
             DOC_REG = [];
             try { renderDriverExtras(); } catch (e) { console.error(e); }
@@ -4129,6 +4168,15 @@
             } else {
                 dueEl.innerHTML = '';
             }
+            const mostraSaldo = feat('pagamento') && !contratoEnc && !exDrv.sem_cobranca;
+            const capa = capaDaFrota(vehicle, driver, mostraSaldo ? atrDrv : null);
+            document.getElementById('drvFrota').innerHTML = capa;
+            document.getElementById('drvNomePerfil').textContent = driver.name || '';
+            document.getElementById('drvPerfil').classList.toggle('comCarro', !!capa);
+            const resumo = document.getElementById('drvResumoSemana');
+            resumo.classList.toggle('hidden', !mostraSaldo || !curCharge);
+            resumo.innerHTML = mostraSaldo && curCharge
+                ? `<p>Cobrança da semana <b>${fmtMoney(curCharge.h.amount)}</b></p><p>Já pago nesta cobrança <b>${fmtMoney(curPaid)}</b></p>` : '';
             const dueGone = !!driver.pix_due_at && Date.now() > new Date(driver.pix_due_at).getTime();
             const atrasoLinha = atrDrv.encargos > 0.005 ? `<br><b>Total atualizado com atraso: ${fmtMoney(deveExibirSaldo)}</b> (principal ${fmtMoney(atrDrv.principal)} + multa ${atrDrv.cfg.multa_pct}%: ${fmtMoney(atrDrv.multa)} + juros ${atrDrv.cfg.juros_mes_pct}% a.m. · ${atrDrv.diasMax}d: ${fmtMoney(atrDrv.juros)}).` : '';
             if (driver.pix_due_at && (!paidThisPix || hasOpenDebt) && !hasPendingRec && dueGone) {
@@ -4150,11 +4198,11 @@
                 banner.className = "drvDeve bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-5 flex flex-col gap-4";
                 banner.innerHTML = `${lastWeekRec && lastWeekRec.rejected_at ? `<p class="text-sm text-red-600 dark:text-red-300"><i class="fa-solid fa-circle-xmark mr-1"></i> <b>Seu comprovante foi recusado.</b> ${esc(lastWeekRec.reject_reason || '')} Envie outro.</p>` : ''}
                     ${pendParcial ? `<p class="text-sm text-amber-700 dark:text-amber-300"><i class="fa-solid fa-hourglass-half mr-1"></i> Pedido de Pix parcial de <b>${fmtMoney(pendParcial.valor)}</b> aguardando autorização da locadora.</p>` : ''}
-                    <div><p class="text-sm text-gray-500 dark:text-gray-400">${curPaid > 0.005 ? `Falta pagar (já pago ${fmtMoney(curPaid)})` : (driver.pix_amount != null ? 'Você deve' : 'Pix da semana')}</p>
-                    ${(deveExibirSaldo > 0 || driver.pix_amount != null) ? `<p class="drvDeveValor">${fmtMoney(deveExibirSaldo)}</p>` : ''}
+                    <div>${capa && restanteTotal > 0 ? '' : `<p class="text-sm text-gray-500 dark:text-gray-400">${curPaid > 0.005 ? `Falta pagar (já pago ${fmtMoney(curPaid)})` : (driver.pix_amount != null ? 'Você deve' : 'Pix da semana')}</p>
+                    ${(deveExibirSaldo > 0 || driver.pix_amount != null) ? `<p class="drvDeveValor">${fmtMoney(deveExibirSaldo)}</p>` : ''}`}
                     ${parcial ? `<p class="text-xs font-semibold text-blue-600 dark:text-blue-300 mt-1">QR Code parcial ativo: ${fmtMoney(parcial.valor)}</p>` : ''}
                     <p class="text-sm mt-1">Pague até <b>${fmtDue(driver.pix_due_at)} às 23:59</b>${driver.asaas_auto_charge_enabled ? '. O pagamento é conferido sozinho.' : ' e depois envie o comprovante aqui.'}</p></div>
-                    <button onclick="switchDriverTab('payment'); document.getElementById('drvTabs').scrollIntoView({ behavior: 'smooth' })" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold"><i class="fa-brands fa-pix mr-2"></i>Pagar e enviar comprovante</button>`;
+                    <button onclick="switchDriverTab('payment'); document.getElementById('drvTabs').scrollIntoView({ behavior: 'smooth' })" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold"><i class="fa-brands fa-pix mr-2"></i>${driver.asaas_auto_charge_enabled ? 'Pagar com Pix' : 'Pagar e enviar comprovante'}</button>`;
             } else if (driver.pix_due_at && paidEarlier) {
                 banner.className = "bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 rounded-2xl p-4 text-sm";
                 banner.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> Este Pix <b>já está pago</b> (entrou no seu pagamento anterior). Você não precisa pagar de novo.`;
@@ -4172,7 +4220,7 @@
             // Valor e descrição da cobrança
             const hasPix = !!(driver.pix_code || driver.pix_qr_path || parsePixKey(driver.pix_link));
             const charge = document.getElementById('drvChargeInfo');
-            const showCharge = (hasPix && driver.pix_amount != null) || restanteTotal > 0.005;
+            const showCharge = restanteTotal > 0.005 || (!curCharge && hasPix && driver.pix_amount != null && !paidThisPix);
             charge.classList.toggle('hidden', !showCharge);
             const valorCaixa = parcial ? `${fmtMoney(parcial.valor)} <span class="text-sm font-normal opacity-80">(de ${fmtMoney(restanteTotal || deveExibirSaldo)} restante)</span>` : esc(fmtMoney(deveExibirSaldo || driver.pix_amount || 0));
             document.getElementById('drvChargeAmount').innerHTML = showCharge ? valorCaixa : '';
@@ -4365,7 +4413,7 @@
             folhaPixVistos.add(qr);
             folhaPixCodigo = driver.pix_code || '';
             document.getElementById('folhaPixValor').textContent = fmtMoney(valor || driver.pix_amount || 0);
-            document.getElementById('folhaPixVenc').textContent = driver.pix_due_at ? `Pague até ${fmtDue(driver.pix_due_at)} às 23:59` : '';
+            document.getElementById('folhaPixVenc').textContent = driver.pix_due_at ? `${Date.now() > Date.parse(driver.pix_due_at) ? 'Venceu em' : 'Pague até'} ${fmtDue(driver.pix_due_at)} às 23:59` : '';
             const box = document.getElementById('folhaPixQr');
             if (driver.pix_qr_path) {
                 box.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-2xl text-gray-400"></i>';
@@ -4996,7 +5044,7 @@
                     const vSaldoCls = vSaldo > 0 ? 'btn-saldo-pos bg-emerald-600 hover:bg-emerald-700' : (vSaldo < 0 ? 'bg-red-600 hover:bg-red-700' : 'bg-gray-600 hover:bg-gray-700');
                     return `
                     <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/30">
-                        <td class="p-3 font-semibold">${esc(v.model)}${badge}</td>
+                        <td class="p-3 font-semibold">${imagemDaFrota(v)}${esc(v.model)}${badge}</td>
                         <td class="p-3">${esc(v.plate)}</td>
                         <td class="p-3"><button onclick="editVehicleRent('${v.id}', this)" class="text-sm font-semibold ${v.rent_amount != null ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-600'}"><i class="fa-solid fa-pen-to-square mr-1 text-xs"></i>${v.rent_amount != null ? fmtMoney(v.rent_amount) : 'Definir valor'}</button></td>
                         <td class="p-3">
@@ -5072,6 +5120,7 @@
                     ].filter(Boolean).join('');
                     return `
                         <article class="motCard${atraso ? ' atraso' : ''}${pendParc ? ' pendParcial' : ''}">
+                            ${fotoDaFrota(vehicle) ? capaDaFrota(vehicle, d, calcAtrasoMotorista(d.id)) : ''}
                             <div class="motTopo">
                                 <span class="motFoto" data-avatar="${d.id}">${esc((d.name || '?')[0].toUpperCase())}</span>
                                 <div class="min-w-0 flex-1">
