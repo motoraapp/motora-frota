@@ -65,7 +65,7 @@ begin
   if found then
     insert into public.whatsapp_queue(driver_id,title,body,message)
       values(d.id,'Pagamento parcial','Acesso temporário ao pagamento desta semana.',
-       E'*Quer pagar só uma parte do aluguel?*\nEscolha o valor e gere seu Pix neste link pessoal. Não compartilhe.\n\nhttps://motoraapp.github.io/motora-frota/pagar/#'||chave||
+       E'*Precisa pagar parte do aluguel?*\nEscolha o valor e gere seu Pix neste link pessoal. Não compartilhe.\n\nhttps://motoraapp.github.io/motora-frota/pagar/#'||chave||
        E'\n\nVálido até '||to_char(prazo at time zone 'America/Sao_Paulo','DD/MM/YYYY "às" HH24:MI')||' (Brasília). O link é encerrado na quitação ou no vencimento.');
   end if;
   return new;
