@@ -17,7 +17,7 @@ function carregar(nome, token, lista = origem) {
     },
     rpc: () => ({ data: { limite: true } })
   };
-  const codigo = (['origens','senha-vazada'].map(n=>readFileSync('supabase/functions/_shared/'+n+'.ts','utf8')).join('\n')+'\n'+readFileSync('supabase/functions/motora-' + nome + '/index.ts','utf8'))
+  const codigo = (['origens','senha-vazada',...(nome==='asaas'?['qr']:[])].map(n=>readFileSync('supabase/functions/_shared/'+n+'.ts','utf8')).join('\n')+'\n'+readFileSync('supabase/functions/motora-' + nome + '/index.ts','utf8'))
     .replace(/^import .*$/gm,'').replace(/^export /gm,'');
   Function('Deno','createClient','console','fetch',stripTypeScriptTypes(codigo))(
     Deno, () => db, { log: registrar, warn: registrar, error: registrar }, () => { throw Error('sem rede') });

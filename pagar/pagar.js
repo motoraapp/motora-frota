@@ -99,7 +99,9 @@ function render(d,gerado){
 const erros={
  valor:'Confira o valor solicitado e o saldo atual.',
  autorizacao:'Para solicitar outro pagamento parcial, entre no aplicativo Motora.',
- limite:'Aguarde 30 segundos. Se o limite tiver sido atingido, utilize o aplicativo Motora.',
+ limite:'Você já gerou o máximo de códigos por este link. Para gerar outro, entre no aplicativo Motora.',
+ aguarde:'Aguarde um pouco para gerar outro Pix.',
+ processando:'Há um pagamento ou outro Pix em processamento. Aguarde um minuto e atualize o saldo.',
  atualizar:'O saldo mudou. Atualize a página pelo botão Atualizar saldo.'
 }
 async function consultar(centavos=null,copiar=false){
@@ -111,14 +113,15 @@ async function consultar(centavos=null,copiar=false){
  try{
    const resp=await fetch('https://epswrtcwszhbapaxdpzz.supabase.co/functions/v1/motora-link',{
      method:'POST',mode:'cors',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',
-     headers:{'Content-Type':'application/json'},body:JSON.stringify({link,centavos}),signal:AbortSignal.timeout(26000)
+     headers:{'Content-Type':'application/json'},body:JSON.stringify({link,centavos}),signal:AbortSignal.timeout(centavos===null?26000:80000)
    })
    if(encerrado)return
    if(resp.status===410)return aviso(true)
    const d=await resp.json()
    if(!resp.ok){
      if(erros[d.erro]){
-       $('warning').hidden=false;$('warning').textContent=erros[d.erro]
+       $('warning').hidden=false
+       $('warning').textContent=d.erro==='aguarde'&&d.segundos>0?(d.segundos>90?'O banco está instável. Tente mais tarde ou use o aplicativo Motora.':'Aguarde '+Math.ceil(d.segundos)+' segundos e toque em Gerar Pix de novo.'):erros[d.erro]
        return
      }
      throw Error('indisponível')

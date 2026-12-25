@@ -45,6 +45,7 @@ jobs:
           export NODE_PATH="$RUNNER_TEMP/node_modules"
           node .github/scripts/teste-api-motorista.mjs
           node .github/scripts/teste-financeiro.mjs
+          node .github/scripts/teste-link-parcial.mjs
           node .github/scripts/teste-validade-api.mjs
           node .github/scripts/teste-acesso-banco.mjs
           node .github/scripts/teste-acesso-api.mjs
@@ -53,6 +54,10 @@ jobs:
           node .github/scripts/teste-muse-ajustes.mjs
           node .github/scripts/teste-remover-claudinho.mjs
           node .github/scripts/teste-claudinho-limpeza.mjs
+      - name: Segurança do Pix (funções reais, PostgreSQL local com conexões simultâneas e Asaas simulado)
+        run: |
+          npm install --prefix "$RUNNER_TEMP" --ignore-scripts pg@8.23.1
+          NODE_PATH="$RUNNER_TEMP/node_modules" node .github/scripts/teste-seguranca-pix.mjs
       - name: Teste do lembrete do dia do pagamento (12h app, 19h WhatsApp com LEMBRETE)
         run: node .github/scripts/teste-lembrete.mjs
       - name: Teste do recibo no formato de comprovante

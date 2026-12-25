@@ -12,7 +12,7 @@ await exec(`create role anon;create role authenticated;create role service_role;
 create table vehicles(id uuid, model text,plate text);
 create table profiles(id uuid,role text,name text,phone text,phone2 text,vehicle_id uuid,deleted_at timestamptz,
 asaas_auto_charge_enabled boolean,pix_extra jsonb,pix_sent_at timestamptz,pix_due_at timestamptz,
-pix_code text,pix_amount numeric,pix_qr_path text,pix_link text);
+pix_code text,pix_amount numeric,pix_qr_path text,pix_link text,created_at timestamptz);
 create table pix_history(id uuid primary key default gen_random_uuid(),driver_id uuid,vehicle_id uuid,amount numeric,
 sent_at timestamptz,due_at timestamptz,paid_at timestamptz,receipt_id uuid,encargo_de uuid);
 create table receipts(id uuid default gen_random_uuid(),driver_id uuid,ai_status text,confirmed_at timestamptz,
@@ -24,10 +24,14 @@ await exec(base.slice(base.indexOf('create function public.motora_rateio'),base.
 await exec(parcial.slice(parcial.indexOf('create or replace function public.asaas_set_partial_qr'),parcial.indexOf('create or replace function public.master_mudar_dia')));
 await exec(sql('2026-12-25-link-parcial'));
 await exec(sql('2026-12-25-link-parcial-ativar'));
+await exec("create schema cron;create function cron.schedule(text,text,text) returns int language sql as 'select 1'");
+await exec(sql('2026-12-25-seguranca-qrs')+sql('2026-12-25-seguranca-qrs-ativar'));
+await exec("create function novo_qr() returns void language sql as $$insert into motora_pix_qrs(qr,driver_id,origem) values('novo','"+id+"','link') on conflict(qr) do update set estado='novo'$$");
 await exec(`insert into vehicles values('${id}','Modelo','AAA0000');
 insert into profiles values('${id}','driver','Ana Exemplo','teste',null,'${id}',null,true,'{"asaas":{"qr":"inicial","qrs":["inicial"]}}',now()-interval '1 hour',now()+interval '1 day','pixoriginal',1500);
 insert into pix_history(driver_id,vehicle_id,amount,sent_at,due_at) select id,vehicle_id,pix_amount,pix_sent_at,pix_due_at from profiles;
 insert into whatsapp_queue(driver_id,title,message) values ('${id}','Novo Pix disponível','Pix pixoriginal');`);
+await exec("insert into motora_pix_qrs(qr,driver_id,origem,estado,codigo) values('inicial','"+id+"','legado','legado',md5('pixoriginal'))");
 const count=()=>one("select count(*)::int from whatsapp_queue where title='Pagamento parcial'");
 assert.equal(await count(),0);
 await exec("update whatsapp_queue set status='enviada';update whatsapp_queue set status='enviada' where title='Novo Pix disponível'");
@@ -44,7 +48,8 @@ assert.equal(await one("select has_table_privilege('authenticated','motora_links
 const a=await op();assert.equal(a.saldo,150000);assert.equal(a.nome,'Ana');assert.equal(a.placa,'000');assert(!a.codigo);
 assert.equal((await op(150001)).erro,'valor');assert.equal((await op(0)).erro,'valor');
 assert.equal((await op(150000)).codigo,'pixoriginal');
-const r=await op(100000);assert(r.reserva);assert.equal((await op(99900)).erro,'limite');
+const r=await op(100000);assert(r.reserva);assert.equal((await op(99900)).erro,'aguarde');
+assert.equal((await op(100000,r.reserva)).erro,'atualizar');await exec('select novo_qr()');
 assert.equal((await op(30000,r.reserva)).erro,'atualizar');
 assert.equal((await op(100000,r.reserva)).codigo,'pixnovo');
 assert.equal((await op()).valor,100000);
