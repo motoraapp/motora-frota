@@ -1,0 +1,48 @@
+<!doctype html><html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#102638"><title>Motora • Pagamento parcial</title>
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://epswrtcwszhbapaxdpzz.supabase.co; form-action 'none'; object-src 'none'; base-uri 'none'">
+<link rel="stylesheet" href="pagar.css"><link rel="icon" href="../icon-192.png">
+<script defer src="qrcode.min.js"></script><script defer src="pagar.js"></script>
+</head><body>
+<svg width="0" height="0" aria-hidden="true"><defs>
+<symbol id="pix" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="m6.2 6.2 4-4a2.55 2.55 0 0 1 3.6 0l4 4H16l-4 4-4-4zM6.2 17.8l4 4a2.55 2.55 0 0 0 3.6 0l4-4H16l-4-4-4 4zM5 8h2.2l3.1 3.1a2.4 2.4 0 0 0 3.4 0L16.8 8H19l2.3 2.3a2.4 2.4 0 0 1 0 3.4L19 16h-2.2l-3.1-3.1a2.4 2.4 0 0 0-3.4 0L7.2 16H5l-2.3-2.3a2.4 2.4 0 0 1 0-3.4z"/></g></symbol>
+</defs></svg>
+<header><div class="wrap"><div class="logo"><img src="../logo-animada.gif" alt="">MOTORA</div><span class="badge">Pix</span></div></header>
+<main class="wrap">
+<section id="notice" class="card" role="status"><h2 id="noticeTitle">Consultando a cobrança…</h2><p id="reason"></p><button id="retry" class="action" hidden>Tentar novamente</button><a href="../">Abrir o Motora</a></section>
+<div id="panel" hidden>
+<div class="title"><h1>Pagamento parcial</h1><p>Escolha quanto pagar do aluguel desta semana.</p></div>
+<div class="layout"><section class="card" aria-label="Perfil e cobrança">
+<div class="hero">
+<img class="car" id="car" alt="" hidden>
+<p>Saldo em aberto</p><strong id="balance"></strong>
+<div class="date row"><span id="due"></span></div>
+</div>
+<div class="profile row"><div class="avatar" id="avatar"></div><div><b id="nome"></b><p id="modelo"></p></div></div>
+<div class="details"><div><p class="pair"><span>Cobrança da semana</span><b id="total"></b></p><p class="pair"><span>Já pago</span><b id="paid"></b></p></div></div>
+</section>
+<section class="card pay" id="payment">
+<p id="warning" role="status" hidden></p>
+<form id="form" novalidate>
+<h2 class="row"><svg width="24" height="24"><use href="#pix"/></svg><label for="value">Quanto quer pagar agora?</label></h2>
+<div class="money"><span>R$</span><input id="value" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off" maxlength="14" aria-describedby="error result"></div>
+<p id="error" class="error" role="alert" hidden></p>
+<div class="choices"><button type="button" data-cents="30000">R$ 300</button><button type="button" data-cents="50000">R$ 500</button><button type="button" data-cents="100000">R$ 1.000</button><button type="button" data-cents="0">Total</button></div>
+<div class="summary" id="result" aria-live="polite"><div class="pair"><span>Valor do Pix</span><strong id="payNow">R$ 0,00</strong></div><div class="pair"><span>Saldo após o pagamento</span><strong id="after">—</strong></div></div>
+<button class="action" id="generate"><svg width="21" height="21"><use href="#pix"/></svg>Gerar Pix</button>
+<p class="note">O saldo só muda após a confirmação do pagamento.</p>
+</form>
+<div class="qrview" id="qrview" hidden>
+<div class="status" id="status" role="status" hidden></div>
+<h2 id="qrTitle" tabindex="-1">Seu Pix está pronto</h2><strong id="qrAmount"></strong><p class="small" id="pending"></p>
+<canvas id="image" aria-label="QR Code do Pix"></canvas>
+<div><label class="small" for="code">Pix copia e cola</label><input readonly id="code" class="code"></div>
+<button id="copy" class="copy"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg><span id="copied" aria-live="polite">Copiar Pix</span></button>
+<p class="pending">Confira o valor e o recebedor no banco antes de confirmar. O saldo é atualizado após a confirmação do pagamento.</p>
+<button id="change" class="link">Alterar valor</button></div>
+<p id="second" class="note" hidden>Para pagar outra parte do saldo, solicite autorização pelo <a href="../?aba=pagamento">aplicativo Motora</a>.</p>
+</section></div>
+<footer class="foot"><span>Link pessoal. Não compartilhe.</span><span id="prazo"></span><button id="refresh">Atualizar saldo</button></footer>
+</div></main></body></html>

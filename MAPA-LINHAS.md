@@ -1,6 +1,6 @@
 # Mapa de linhas do código (gerado por ferramentas/mapa.mjs, não edite à mão)
 
-Gerado em 25/12/2026, 09:49:45. Procure aqui com Grep e leia só as linhas indicadas.
+Gerado em 25/12/2026, 10:05:56. Procure aqui com Grep e leia só as linhas indicadas.
 Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 
 ## index.html (14538 linhas)
@@ -1279,6 +1279,14 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 35: aceita()
 43: norm()
 
+## supabase/functions/motora-link/index.ts (65 linhas)
+
+9: resposta()
+10: encerrado()
+11: indisponivel()
+13: operar()
+18: atender()
+
 ## supabase/functions/motora-login-as/index.ts (34 linhas)
 
 5: json()
@@ -1507,3 +1515,5 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 - supabase/2026-12-23-muse-motorista.sql: Muse próprio do motorista, restrito ao piloto e à senha pessoal.
 - supabase/2026-12-23-primeiro-acesso.sql: Primeiro acesso de novos motoristas e recuperação de senha. Não altera contas existentes.
 - supabase/2026-12-23-remover-claudinho.sql: Remoção exclusiva de Claudinho, sem remover integração do ar ou seus dados.
+- supabase/2026-12-25-link-parcial-ativar.sql: Ativar só depois de confirmar página e função. Sem disparo retroativo.
+- supabase/2026-12-25-link-parcial.sql: Uma credencial por cobrança. Somente a função de servidor pode consultar o resumo.
