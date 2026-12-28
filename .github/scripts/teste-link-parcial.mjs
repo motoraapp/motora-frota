@@ -19,7 +19,7 @@ create table receipts(id uuid default gen_random_uuid(),driver_id uuid,ai_status
 created_at timestamptz default now(),rejected_at timestamptz,ai_result jsonb);
 create table app_settings(key text,value jsonb);
 create table whatsapp_queue(id uuid default gen_random_uuid(),driver_id uuid,title text,body text,message text,
-created_at timestamptz default now(),status text default 'pendente');`);
+created_at timestamptz default now(),sent_at timestamptz,status text default 'pendente');`);
 await exec(base.slice(base.indexOf('create function public.motora_rateio'),base.indexOf('create or replace function public.reallocate_driver_payments')));
 await exec(parcial.slice(parcial.indexOf('create or replace function public.asaas_set_partial_qr'),parcial.indexOf('create or replace function public.master_mudar_dia')));
 await exec(sql('2026-12-25-link-parcial'));
@@ -33,14 +33,38 @@ insert into pix_history(driver_id,vehicle_id,amount,sent_at,due_at) select id,ve
 insert into whatsapp_queue(driver_id,title,message) values ('${id}','Novo Pix disponível','Pix pixoriginal');`);
 await exec("insert into motora_pix_qrs(qr,driver_id,origem,estado,codigo) values('inicial','"+id+"','legado','legado',md5('pixoriginal'))");
 const count=()=>one("select count(*)::int from whatsapp_queue where title='Pagamento parcial'");
+// A fila real ainda tinha o bloqueio de 04/12. Ele quebrava a inserção
+// aninhada com search_path vazio, mesmo fora do dia do bloqueio.
+await exec(sql('2026-12-04-segura-hoje'));
+await exec(sql('2026-12-28-link-parcial-fila'));
 assert.equal(await count(),0);
-await exec("update whatsapp_queue set status='enviada';update whatsapp_queue set status='enviada' where title='Novo Pix disponível'");
+await exec(`update whatsapp_queue set status='enviada';
+insert into whatsapp_queue(driver_id,title,message)
+  values ('${id}','Novo Pix disponível','Pix pixoriginal');
+update whatsapp_queue set status='enviada' where title='Novo Pix disponível';`);
 assert.equal(await count(),1);
 const msg=await one("select message from whatsapp_queue where title='Pagamento parcial'");
 const token=msg.match(/pagar\/#([0-9a-f]{64})/)[1];
 const hash=await one("select encode(sha256(convert_to($1,'UTF8')),'hex')",[token]);
 await exec("update whatsapp_queue set status='enviada' where title='Pagamento parcial'");
 assert(!(await one("select message from whatsapp_queue where title='Pagamento parcial'")).includes(token));
+await exec(`create schema storage;
+create table storage.objects(bucket_id text,name text,metadata jsonb,created_at timestamptz default now(),updated_at timestamptz);`);
+await exec(sql('2026-12-28-link-parcial-foto'));
+const foto=()=>one("select motora_link_foto($1)",[hash]);
+assert.equal(await one("select has_function_privilege('anon','motora_link_foto(text)','EXECUTE')"),false);
+assert.equal(await one("select has_function_privilege('authenticated','motora_link_foto(text)','EXECUTE')"),false);
+await exec(`insert into storage.objects(bucket_id,name,metadata) values
+ ('docs','${id}/cnh.jpg','{"mimetype":"image/jpeg","size":400}'),
+ ('docs','00000000-0000-0000-0000-000000000002/foto.jpg','{"mimetype":"image/jpeg","size":400}')`);
+assert.equal(await foto(),null);
+await exec(`insert into storage.objects(bucket_id,name,metadata) values
+ ('docs','${id}/foto.jpg','{"mimetype":"image/jpeg","size":400}')`);
+assert.equal(await foto(),id+'/foto.jpg');
+await exec(`insert into storage.objects(bucket_id,name,metadata) values
+ ('docs','${id}/foto-cnh-2000000000000.jpg','{"mimetype":"image/jpeg","size":500}')`);
+assert.equal(await foto(),id+'/foto-cnh-2000000000000.jpg');
+assert.equal(await one("select motora_link_foto(repeat('a',64))"),null);
 const op=(valor=null,reserva=null)=>one("select motora_link_operar($1,$2,$3,'novo','pixnovo',null)",[hash,valor,reserva]);
 assert.equal(await one("select motora_link_operar(repeat('a',64))"),null);
 assert.equal(await one("select has_function_privilege('anon','motora_link_operar(text,integer,uuid,text,text,text)','EXECUTE')"),false);
@@ -56,7 +80,7 @@ assert.equal((await op()).valor,100000);
 assert.equal(await one("select pix_extra->'asaas'->'qrs'->>0 from profiles"),'novo');
 assert.equal(await one("select count(*)::int from pix_history"),1);
 for(const alter of ["update profiles set phone='outro'","update profiles set vehicle_id=null","update profiles set deleted_at=now()","update profiles set pix_sent_at=now()","update profiles set pix_due_at=now()","update profiles set pix_extra=pix_extra||'{\"muse_demonstracao\":true}'","update motora_links_parciais set validade=now()","update pix_history set due_at=now()","insert into app_settings values('driver_features','{\"pagamento\":false}')","insert into pix_history(driver_id,amount,sent_at,due_at) select id,10,now()-interval '10 days',now()-interval '1 day' from profiles"]) {
-  await exec('begin;'+alter);assert.equal(await op(),null,alter);assert.equal(await op(100000),null);await exec('rollback');
+  await exec('begin;'+alter);assert.equal(await foto(),null,alter);assert.equal(await op(),null,alter);assert.equal(await op(100000),null);await exec('rollback');
 }
 await exec(`insert into receipts(driver_id,ai_result,confirmed_at) values ('${id}','{"valor":1000}',now())`);
 assert.equal((await op()).saldo,50000);assert.equal((await op(20000)).erro,'autorizacao');
@@ -65,6 +89,28 @@ const restante=await op(50000);assert(restante.reserva);
 await exec(`insert into receipts(driver_id,ai_result,confirmed_at) values ('${id}','{"valor":500}',now())`);
 assert.equal(await op(),null);assert.equal(await op(50000,restante.reserva),null);
 await exec('update pix_history set paid_at=now();delete from receipts;update pix_history set paid_at=null');
-assert.equal(await op(),null);
+assert.equal(await op(),null);assert.equal(await foto(),null);
+// Outro motorista e uma nova semana do primeiro. Cada Pix gera um link
+// pessoal distinto, mesmo com a confirmação de envio repetida.
+const outro='00000000-0000-0000-0000-000000000002';
+await exec(`insert into receipts(driver_id,ai_result,confirmed_at) values ('${id}','{"valor":1500}',now());
+update pix_history set paid_at=now();
+insert into profiles(id,role,name,phone,asaas_auto_charge_enabled,pix_extra,pix_code,pix_amount)
+  values('${outro}','driver','Bia Exemplo','teste2',true,'{"asaas":{"qr":"qr2"}}','codigo2',200);
+update profiles set pix_sent_at=now(),pix_due_at=now()+interval '7 days';
+insert into pix_history(driver_id,vehicle_id,amount,sent_at,due_at)
+  select id,vehicle_id,pix_amount,pix_sent_at,pix_due_at from profiles;
+insert into whatsapp_queue(driver_id,title,message)
+  select id,'Novo Pix disponível','Pix '||pix_code from profiles;
+update whatsapp_queue set status='enviada' where title='Novo Pix disponível';
+update whatsapp_queue set status='enviada' where title='Novo Pix disponível';`);
+assert.equal(await count(),3);
+const fila=(await db.query("select driver_id,message from whatsapp_queue where title='Pagamento parcial' and status='pendente'")).rows;
+assert.deepEqual(fila.map(m=>m.driver_id).sort(),[id,outro]);
+for(const m of fila) {
+  const chave=m.message.match(/pagar\/#([0-9a-f]{64})/)[1];
+  const resumo=await one("select motora_link_operar(encode(sha256(convert_to($1,'UTF8')),'hex'))",[chave]);
+  assert.equal(resumo.nome,m.driver_id===id?'Ana':'Bia');
+}
 await db.close();
-console.log('ok: envio único, acesso restrito, reserva de QR, parcial, quitação, troca de veículo, atraso e revogação');
+console.log('ok: envio único por cobrança para motoristas diferentes, acesso restrito, reserva de QR, parcial, quitação, troca de veículo, atraso e revogação');

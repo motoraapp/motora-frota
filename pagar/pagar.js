@@ -54,6 +54,29 @@ function mostrarPix(d){
  $('pending').textContent='Após pagar, restará '+money(balance-d.centavos)
  $('qrview').hidden=false
 }
+const endpoint='https://epswrtcwszhbapaxdpzz.supabase.co/functions/v1/motora-link'
+async function mostrarPerfil(nome){
+ const avatar=$('avatar')
+ if(avatar.dataset.iniciado)return
+ avatar.textContent=nome[0].toUpperCase()
+ avatar.dataset.iniciado='1'
+ try{
+   const resp=await fetch(endpoint,{
+     method:'POST',mode:'cors',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',
+     headers:{'Content-Type':'application/json'},body:JSON.stringify({link,foto:true}),signal:AbortSignal.timeout(10000)
+   })
+   if(!resp.ok||resp.headers.get('Content-Type')!=='image/jpeg'||encerrado)return
+   const leitor=new FileReader()
+   leitor.onload=()=>{
+     if(encerrado)return
+     const img=new Image()
+     img.alt=''
+     img.onload=()=>{if(!encerrado)avatar.replaceChildren(img)}
+     img.src=leitor.result
+   }
+   leitor.readAsDataURL(await resp.blob())
+ }catch{ /* A inicial continua visível se a foto falhar. */ }
+}
 function render(d,gerado){
  const mudou=restanteAntes>0 && restanteAntes!==d.saldo
  balance=d.saldo;restanteAntes=balance
@@ -65,7 +88,7 @@ function render(d,gerado){
  $('due').textContent='Vence em '+dia
  $('prazo').textContent='Válido até '+dia+' às '+hora+' (Brasília)'
  $('nome').textContent=d.nome||'Motorista'
- $('avatar').textContent=$('nome').textContent[0].toUpperCase()
+ mostrarPerfil($('nome').textContent)
  $('modelo').textContent=(d.modelo||'')+(d.placa?' • Final '+d.placa:'')
  $('paid').textContent=money(d.total-balance);$('balance').textContent=money(balance);$('total').textContent=money(d.total)
  const m=(d.modelo||'').toUpperCase().replace(/[^A-Z0-9]/g,'')
@@ -111,7 +134,7 @@ async function consultar(centavos=null,copiar=false){
  const inicio=performance.now(), anterior=ativo
  $('generate').disabled=true;$('copy').disabled=true
  try{
-   const resp=await fetch('https://epswrtcwszhbapaxdpzz.supabase.co/functions/v1/motora-link',{
+   const resp=await fetch(endpoint,{
      method:'POST',mode:'cors',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',
      headers:{'Content-Type':'application/json'},body:JSON.stringify({link,centavos}),signal:AbortSignal.timeout(centavos===null?26000:80000)
    })

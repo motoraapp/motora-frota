@@ -1,6 +1,6 @@
 # Mapa de linhas do código (gerado por ferramentas/mapa.mjs, não edite à mão)
 
-Gerado em 25/12/2026, 10:44:41. Procure aqui com Grep e leia só as linhas indicadas.
+Gerado em 28/12/2026, 09:52:01. Procure aqui com Grep e leia só as linhas indicadas.
 Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 
 ## index.html (14538 linhas)
@@ -1304,7 +1304,7 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 35: aceita()
 43: norm()
 
-## supabase/functions/motora-link/index.ts (61 linhas)
+## supabase/functions/motora-link/index.ts (68 linhas)
 
 10: resposta()
 11: encerrado()
@@ -1546,3 +1546,5 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 - supabase/2026-12-25-seguranca-qrs-ativar.sql: Ligar só depois de publicar motora-asaas e motora-link novas.
 - supabase/2026-12-25-seguranca-qrs-voltar.sql: VOLTAR ATRÁS (só se for preciso). Estado anterior registrado em 25/12/2026, commit c6512d7:
 - supabase/2026-12-25-seguranca-qrs.sql: SEGURANÇA DO PIX PARCIAL (25/12/2026). Não altera valores, cobranças, recibos nem contratos.
+- supabase/2026-12-28-link-parcial-fila.sql: Remove o bloqueio vencido de 04/12 que impedia o envio do link de Pix parcial.
+- supabase/2026-12-28-link-parcial-foto.sql: Foto de perfil do titular. O cliente não escolhe o motorista nem o arquivo.

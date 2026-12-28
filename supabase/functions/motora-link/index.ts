@@ -34,6 +34,13 @@ async function atender(req:Request) {
   if(valor!==null && (!Number.isSafeInteger(valor)||valor<=0||valor>2147483647)) return resposta({erro:"valor"},400);
   const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(body.link));
   const hash=Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,"0")).join("");
+  if(body.foto===true && valor===null) {
+    const {data:path,error}=await db.rpc("motora_link_foto",{p_hash:hash});
+    if(error||!path) return encerrado();
+    const {data:foto}=await db.storage.from("docs").download(path);
+    if(!foto||foto.size>524288||foto.type!=="image/jpeg") return encerrado();
+    return new Response(foto,{headers:{...headers,"Content-Type":"image/jpeg"}});
+  }
   let result=await operar(hash,valor);
   if(!result) return encerrado();
   if(result.reserva && valor!==null) {
