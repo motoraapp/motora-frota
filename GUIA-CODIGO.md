@@ -21,6 +21,7 @@ Funções do Supabase: o código fica em `supabase/functions/<nome>/`. Para publ
 | Trocar minha senha | seção "TROCAR MINHA SENHA", `#modalSenha` |
 | Modo demonstração (dados fictícios) | `demoBuild` (dados), `demoClient` (banco falso), `demoDocBlob` (documentos desenhados), `abrirDemo`, `trocarDemo`, `demoBanner`, `#secDemoEscolha`, `demoAssistente` (IA falsa) |
 | Carregar dados do banco | `reload` |
+| Privacidade do painel do motorista | `loadDriverFeatures`, `renderApp`, `limparConta`, `limparPainelMotorista` e `loadAndRender`. Falha de leitura, nova tentativa, fim de sessão e troca de motorista. |
 | Fotos dos carros no perfil | `fotoDaFrota`, `imagemDaFrota`, `capaDaFrota` em `index.html`, imagens em `frota/` e estilos em `design-premium.css`. |
 | Visual, temas e aparência | `design-premium.css` (variáveis no topo; seção 19 = regras da revisão de 12/11); `applyDesign`, `fillDesignCfg`, `saveDesign` |
 | Janela de confirmação do app (no lugar de confirm/prompt) | `#uiDialogo`, `uiDialogo`, `uiConfirm`, `uiPrompt` |
@@ -48,6 +49,7 @@ Funções do Supabase: o código fica em `supabase/functions/<nome>/`. Para publ
 | Área do Pix | `#modalPixArea`, `renderPixArea` |
 | Abatimento dos pagamentos | `allocatePix` |
 | Recibo / Corrigir recibo / Meus recibos | seções "RECIBO DE PAGAMENTO", "CORRIGIR RECIBO", "MEUS RECIBOS"; `#modalRecibo`, `#modalCorrigirRecibo`, `#modalMeusRecibos`, `reciboTexto` |
+| Início do atraso do Asaas | 04h de Brasília. `supabase/2026-12-30-pix-atraso-04h.sql`, `2026-12-30-atraso-na-emissao.sql`, `_shared/saldo.ts` e `qrAtraso`. Só o Pix de atraso ativado libera encargos e muda o status. |
 | Cobrar atraso | seção "COBRAR ATRASO" (`atrasoDados`, `cobrarAtraso`) |
 | Tirar multa e juros (dispensar encargos de atraso) | `tirarEncargos` (cartão "Mais ações" e Área do Pix); banco `master_tirar_encargos` + parte comum `pix_volta_qr_semana` |
 | Área IA (mensagens WhatsApp, robô, QR) | `#modalIA`, `openIA`, `renderIA`, `loadIA`, `toggleIA`, `loadRobo` |

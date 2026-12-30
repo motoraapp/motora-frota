@@ -45,3 +45,25 @@ assert.match(s,/visibilitychange', \(\) => \{ if \(document.visibilityState === 
 assert.match(s,/if \(document.querySelector\('button\[type=submit\]:disabled'\)\) return/);
 assert.match(s,/if \(acessoPendente && acessoObrigatorio\) return false/);
 console.log('ok: primeiro acesso sem sessão, confirmação, login novo automático, recuperação sem logout manual, existente pendente, cancelamento local e gatilhos da PWA');
+
+// A locadora não perde as restrições de exibição durante uma falha de rede.
+const fontePreferencias = s.slice(s.indexOf('const DRIVER_FEATURES ='), s.indexOf('async function saveDriverFeatures('));
+for (const [resposta, permitido] of [
+  [{data:null, error:null},true],
+  [{data:{value:{foto:false}}},true],
+  [{data:{value:{pagamento:false}}},false],
+  [{data:null,error:{message:'sem rede'}},false],
+  [{data:{value:{pagamento:'false'}}},false],
+  [{data:{value:null}},false],
+  [new Error('offline'),false],
+]) {
+  const cliente = { from:()=>({ select(){return this}, eq(){return this}, async maybeSingle(){
+    if (resposta instanceof Error) throw resposta;
+    return resposta;
+  }}) };
+  const perfil = {};
+  const preferencias = Function('sb','state',fontePreferencias+';return {loadDriverFeatures,feat}')(cliente,perfil);
+  perfil.features = await preferencias.loadDriverFeatures();
+  assert.equal(preferencias.feat('pagamento'),permitido);
+}
+console.log('ok: preferências ausentes, ajustes parciais, pagamento desativado, falha de leitura e valor inválido');

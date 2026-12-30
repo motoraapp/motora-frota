@@ -161,3 +161,23 @@ recebido = 660.40;
 assert.equal((await webhook({ id: 'pix2', pixQrCodeId: d.pix_extra.asaas.qr })).restante, 0);
 assert.equal(db.pix_history[1].amount, 60.40);
 console.log('ok: pagamento em atraso, saldo atualizado e quitação com multa e juros uma única vez');
+
+// Com atraso condicionado à emissão, o cálculo prévio das 4h só vale para o gerador.
+const simularSaldo = (hora, cob, emitirPixAtraso=false) => {
+    const quando = Date.parse(hora + '-03:00');
+    const relogio = class extends Date { static now() { return quando; } };
+    return Function('Date','getAtrasoConfig',codigo + 'return calcularSaldo;')(relogio,()=>({}))(
+        {pix_sent_at: cob.sent_at},[cob],[{confirmed_at:'2026-12-17T02:10:00-03:00',ai_result:{valor:1000}}],{emitirPixAtraso});
+};
+const aguarda = { id:'cob1', amount:1500, sent_at:'2026-12-13T09:00:00-03:00', due_at:venc, aguarda_pix_atraso:true };
+assert.equal(simularSaldo('2026-12-17T03:59:59',aguarda,true).restanteTotal,500);
+assert.equal(simularSaldo('2026-12-17T04:00:00',aguarda,true).restanteTotal,550.33);
+const semQr = simularSaldo('2026-12-18T08:00:00',aguarda);
+assert.equal(semQr.temAtraso,false);
+assert.equal(semQr.restanteTotal,500);
+const emitida = {...aguarda, aguarda_pix_atraso:false, pix_atraso_em:'2026-12-18T08:02:00-03:00'};
+const comQr = simularSaldo('2026-12-18T08:03:00',emitida);
+assert.equal(comQr.temAtraso,true);
+assert.equal(comQr.restanteTotal,550.33);
+assert.equal(simularSaldo('2026-12-19T09:00:00',emitida).restanteTotal,550.67);
+console.log('ok: 03h59, 04h, emissão adiada e segundo dia sem multa repetida');

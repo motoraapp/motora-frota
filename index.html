@@ -276,6 +276,10 @@
         <!-- PAINEL DO MOTORISTA -->
         <section id="secDriverPanel" class="hidden space-y-6">
             <div id="viewAsBanner" class="hidden"></div>
+            <div id="drvAvisoAcesso" role="status" class="hidden p-4 rounded-2xl bg-amber-50 text-amber-900">
+                Não foi possível carregar as preferências da locadora. Os valores estão ocultos por segurança.
+                <button type="button" onclick="reload()" class="block mt-3 px-4 py-2 rounded-xl bg-blue-600 text-white font-bold">Tentar novamente</button>
+            </div>
             <!-- Card do Veículo Vinculado -->
             <div id="drvPerfil" class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700">
                 <div id="drvFrota"></div>
@@ -3096,6 +3100,7 @@
         }
         // abre a demonstração sem precisar digitar usuário e senha (botões do login e link ?demo=)
         async function abrirDemo(role) {
+            if (state.user) limparConta();
             if (DEMO) demoStop();
             demoStart(role === 'driver' ? 'driver' : 'master');
             state.user = (await sb.auth.getSession()).data.session.user;
@@ -3120,7 +3125,53 @@
         }
 
         // ESTADO EM MEMÓRIA (carregado do Supabase)
-        let state = { user: null, profile: null, vehicles: [], drivers: [], receipts: [], inspection: [], inspections: [], expenses: [], expenseTypes: [], pixHistory: [], appEarnings: [], appExpenses: [], contracts: [], contractHistory: [], locadorCfg: null, locadores: [], atrasoCfg: null };
+        const estadoInicial = () => ({ user: null, profile: null, vehicles: [], drivers: [], receipts: [], inspection: [], inspections: [], expenses: [], expenseTypes: [], pixHistory: [], appEarnings: [], appExpenses: [], contracts: [], contractHistory: [], locadorCfg: null, locadores: [], atrasoCfg: null });
+        let state = estadoInicial();
+
+        // Modelos vazios, antes do primeiro login. Elementos antigos ficam desconectados,
+        // inclusive quando uma foto, um documento ou um QR termina de carregar depois.
+        const telasVazias = new Map(Array.from(document.querySelectorAll(
+            '#secDriverPanel, #secMasterPanel, #folhaPix, div.fixed[id^="modal"]:not(#modalAcesso)'
+        ), el => [el.id, el.cloneNode(true)]));
+        function restaurarTela(id) {
+            const anterior = document.getElementById(id);
+            anterior.replaceWith(telasVazias.get(id).cloneNode(true));
+        }
+        function limparPixMotorista() {
+            clearTimeout(window._pixDueTimer);
+            folhaPixVistos.clear();
+            folhaPixCodigo = '';
+            meuReciboAtual = null;
+            restaurarTela('folhaPix');
+            restaurarTela('modalMeusRecibos');
+        }
+        function limparPainelMotorista() {
+            drvMuseReset();
+            limparPixMotorista();
+            DOC_REG = [];
+            contractDocShown = null;
+            restaurarTela('modalDocViewer');
+            for (const id of ['drvFrota','drvResumoSemana','drvPhoto','drvNomePerfil','drvPixBanner','pixQrContainer']) {
+                document.getElementById(id).replaceChildren();
+            }
+            for (const id of ['txtPixCode','txtPixKey','drvValorParcial']) document.getElementById(id).value = '';
+            restaurarTela('secDriverPanel');
+        }
+        function limparConta() {
+            limparPainelMotorista();
+            for (const id of telasVazias.keys()) {
+                if (!['secDriverPanel', 'folhaPix', 'modalMeusRecibos', 'modalDocViewer'].includes(id)) restaurarTela(id);
+            }
+            iniciarMascaras();
+            fileDriverId = expVehicleId = inspVehicleId = null;
+            state = estadoInicial();
+            fecharAcesso(); limparCodigoSenha(); senhaVerificacaoBloqueada = false;
+            iaChatReset(); notifPrompted = false; notifTried = false; notifSubOk = false;
+            for (const id of ['statusToggleContainer','btnLogout','btnNotif']) document.getElementById(id).classList.add('hidden');
+            document.getElementById('headerRoleSubtitle').innerText = "Sistema de Gestão";
+            document.getElementById('lastUpdated').innerText = '';
+            document.getElementById('toastMsg').textContent = '';
+        }
 
         function toEmail(login) {
             const l = String(login || '').trim().toLowerCase();
@@ -3558,7 +3609,9 @@
         }
         async function verificarTrocaAcesso() {
             if (DEMO || state.profile?.role !== 'driver') { senhaVerificacaoBloqueada=false; return true; }
+            const conta = state.user;
             const r = await sb.rpc('motora_minha_troca_pendente');
+            if (conta !== state.user) return false;
             if (r.error || typeof r.data !== 'boolean') {
                 senhaVerificacaoBloqueada=true; drvMuseReset(); showSection('secLogin'); loginErro('Não foi possível conferir o acesso. Tente entrar novamente.'); return false;
             }
@@ -3626,24 +3679,19 @@
         }
 
         async function logout() {
-            drvMuseReset();
-            fecharAcesso(); limparCodigoSenha(); senhaVerificacaoBloqueada=false;
-            if (masterBack() && state.viewingAs && !switchingAccount) { await exitViewAs(); return; } // sair da conta do motorista volta ao master
+            if (masterBack() && state.viewingAs && !switchingAccount) { await exitViewAs(); return; }
             lsDel(MASTER_BACK_KEY);
-            await sb.auth.signOut();
-            state = { user: null, profile: null, vehicles: [], drivers: [], receipts: [], inspection: [], expenses: [], expenseTypes: [], pixHistory: [] };
-            document.getElementById('statusToggleContainer').classList.add('hidden');
-            document.getElementById('btnLogout').classList.add('hidden');
-            document.getElementById('btnNotif').classList.add('hidden');
-            document.getElementById('notifBanner').className = 'hidden';
-            document.getElementById('modalNotif').classList.add('hidden');
-            document.getElementById('modalTerms').classList.add('hidden');
-            iaChatReset(); notifPrompted = false; notifTried = false; notifSubOk = false; contractDocShown = null;
-            document.getElementById('headerRoleSubtitle').innerText = "Sistema de Gestão";
-            document.getElementById('lastUpdated').innerText = '';
-            applyDesign();
-            showSection('secLogin');
-            showToast("Sessão encerrada com sucesso.");
+            limparConta();
+            const saida = state;
+            try {
+                const { error } = await sb.auth.signOut() || {};
+                if (error) throw error;
+                if (state === saida && !state.user) showToast("Sessão encerrada com sucesso.");
+            } catch (_) {
+                if (state === saida && !state.user) showToast("Não foi possível confirmar a saída. Confira sua conexão.", "error");
+            } finally {
+                if (state === saida && !state.user) { applyDesign(); showSection('secLogin'); }
+            }
         }
 
         function saveFirstLoginPreferences() {
@@ -3744,23 +3792,42 @@
         // começam junto com o perfil: 1 rodada só. Se o perfil mudou de papel ou de carro, busca de novo com o perfil certo.
         async function loadAndRender(opts) {
             if (acessoPendente && acessoObrigatorio) return false;
+            const conta = state, usuario = state.user;
+            if (!usuario) return false;
+            const pedido = conta.ultimoPedido = Symbol();
+            const atual = () => conta === state && usuario === state.user && pedido === conta.ultimoPedido;
             const silent = opts && opts.silent;
-            const aparencia = loadDesignCfg();
-            const conhecido = state.profile && state.user && state.profile.id === state.user.id ? state.profile : null;
-            const adiantado = conhecido ? carregarDados(conhecido) : null;
-            if (adiantado) adiantado.catch(() => {}); // se for descartado, o erro não fica solto
-            let { data: profile, error } = await sb.from('profiles').select('*').eq('id', state.user.id).maybeSingle();
-            if (error) throw error;
-            if (!profile) throw new Error('Este login não tem cadastro no sistema. Fale com o administrador.');
-            state.profile = profile;
-            // master dentro da conta real de um motorista
-            state.viewingAs = (profile.role === 'driver' && masterBack()) ? { name: 'master' } : null;
-            if (profile.role === 'master' && masterBack() && !switchingAccount) lsDel(MASTER_BACK_KEY);
-            if ((!conhecido || opts?.verificarSenha || senhaVerificacaoBloqueada) && !await verificarTrocaAcesso()) return false;
+            try {
+                const aparencia = loadDesignCfg();
+                const conhecido = state.profile && state.user && state.profile.id === state.user.id ? state.profile : null;
+                const adiantado = conhecido ? carregarDados(conhecido) : null;
+                if (adiantado) adiantado.catch(() => {}); // se for descartado, o erro não fica solto
+                let { data: profile, error } = await sb.from('profiles').select('*').eq('id', state.user.id).maybeSingle();
+                if (!atual()) return false;
+                if (error) throw error;
+                if (!profile) throw new Error('Este login não tem cadastro no sistema. Fale com o administrador.');
+                state.profile = profile;
+                // master dentro da conta real de um motorista
+                state.viewingAs = (profile.role === 'driver' && masterBack()) ? { name: 'master' } : null;
+                if (profile.role === 'master' && masterBack() && !switchingAccount) lsDel(MASTER_BACK_KEY);
+                if ((!conhecido || opts?.verificarSenha || senhaVerificacaoBloqueada) && !await verificarTrocaAcesso()) return false;
 
-            const serve = adiantado && conhecido.role === profile.role && conhecido.vehicle_id === profile.vehicle_id;
-            aplicarDados(await (serve ? adiantado : carregarDados(profile)));
-            await aparencia;
+                const serve = adiantado && conhecido.role === profile.role && conhecido.vehicle_id === profile.vehicle_id;
+                if (!atual()) return false;
+                const dados = await (serve ? adiantado : carregarDados(profile));
+                await aparencia;
+                if (!atual()) return false;
+                aplicarDados(dados);
+            } catch (erro) {
+                if (!atual()) return false;
+                if (state.profile?.role === 'driver' && state.profile.id === usuario.id && !senhaVerificacaoBloqueada && !acessoPendente) {
+                    state.features = null;
+                    state.sig = null;
+                    renderApp();
+                    return;
+                }
+                throw erro;
+            }
             const sig = JSON.stringify([state.profile, state.vehicles, state.drivers, state.receipts, state.inspection, state.inspections, state.expenses, state.expenseTypes, state.pixHistory, state.appEarnings, state.appExpenses, state.contracts, state.contractHistory, state.locadorCfg, state.locadores, state.atrasoCfg, state.features, state.terms]);
             markUpdated();
             if (silent && sig === state.sig) return; // nada mudou: não redesenha a tela
@@ -3825,6 +3892,20 @@
         // RENDERIZAÇÃO GERAL
         function renderApp() {
             if (!state.profile) return;
+            if (state.profile.role === 'driver' && !state.features) {
+                limparPainelMotorista();
+                document.getElementById('btnLogout').classList.remove('hidden');
+                document.getElementById('headerRoleSubtitle').innerText = 'Motorista';
+                for (const id of ['statusToggleContainer', 'modalNotif', 'modalTerms']) document.getElementById(id).classList.add('hidden');
+                showSection('secDriverPanel');
+                const painel = document.getElementById('secDriverPanel');
+                for (const el of painel.children) el.classList.toggle('hidden', el.id !== 'drvAvisoAcesso');
+                renderViewAsBanner();
+                return;
+            }
+            if (!document.getElementById('drvAvisoAcesso').classList.contains('hidden')) {
+                restaurarTela('secDriverPanel');
+            }
             if(state.profile.role==='driver') drvMuseStatus(); else drvMuseReset();
             applyDesign();
             renderViewAsBanner();
@@ -3877,6 +3958,14 @@
         const MASTER_BACK_KEY = 'motora_master_back';
         function masterBack() { try { return JSON.parse(lsGet(MASTER_BACK_KEY)); } catch (e) { return null; } }
         let switchingAccount = false;
+        SB_REAL.auth.onAuthStateChange((evento, sessao) => {
+            if (DEMO || switchingAccount || !state.user) return;
+            const trocou = evento === 'SIGNED_IN' && sessao?.user?.id && sessao.user.id !== state.user.id;
+            if (evento !== 'SIGNED_OUT' && !trocou) return;
+            lsDel(MASTER_BACK_KEY);
+            limparConta();
+            showSection('secLogin');
+        });
         async function viewAsDriver(id) {
             if (switchingAccount) return;
             const d = state.drivers.find(x => x.id === id);
@@ -3892,11 +3981,16 @@
                 lsSet(MASTER_BACK_KEY, JSON.stringify({ access_token: cur.session.access_token, refresh_token: cur.session.refresh_token }));
                 const v = await sb.auth.verifyOtp({ token_hash: data.token_hash, type: 'magiclink' });
                 if (v.error) { lsDel(MASTER_BACK_KEY); await sb.auth.setSession({ access_token: cur.session.access_token, refresh_token: cur.session.refresh_token }); throw v.error; }
+                limparConta();
                 state.user = v.data.user;
                 if(await loadAndRender({verificarSenha:true})===false){switchingAccount=false;await exitViewAs();return;}
                 window.scrollTo(0, 0);
                 showToast(`Você entrou na conta de ${d ? d.name : 'motorista'}.`);
             } catch (e) {
+                if (masterBack() && state.profile?.role !== 'master') {
+                    switchingAccount = false;
+                    await exitViewAs();
+                }
                 showToast(friendlyError(e), 'error');
             } finally { switchingAccount = false; }
         }
@@ -3906,6 +4000,7 @@
             if (!back) { await logout(); return; }
             drvMuseReset();
             switchingAccount = true;
+            limparConta();
             try {
                 await sb.auth.signOut({ scope: 'local' });
                 const { data, error } = await sb.auth.setSession(back);
@@ -3925,13 +4020,18 @@
             const el = document.getElementById('viewAsBanner');
             if (!el) return;
             if (!state.viewingAs) { el.className = 'hidden'; el.innerHTML = ''; return; }
-            setTimeout(() => { const h = document.getElementById('headerRoleSubtitle'); if (h) h.innerText = 'Master na conta de: ' + (state.profile.name || ''); }, 0);
+            setTimeout(() => { const h = document.getElementById('headerRoleSubtitle'); if (h && state.viewingAs && state.profile) h.innerText = 'Master na conta de: ' + (state.profile.name || ''); }, 0);
             el.className = 'sticky top-2 z-30 bg-indigo-600 text-white rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-lg';
             el.innerHTML = '<div class="text-sm"><i class="fa-solid fa-eye mr-1"></i> Você está <b>dentro da conta</b> de <b>' + esc(state.profile.name || 'motorista') + '</b>. O que você fizer aqui vale como se fosse ele.</div>'
                 + '<button onclick="exitViewAs()" class="px-4 py-2 bg-white text-indigo-700 hover:bg-indigo-50 rounded-xl text-sm font-bold whitespace-nowrap"><i class="fa-solid fa-arrow-left mr-1"></i> Voltar ao master</button>';
         }
 
         function showSection(id) {
+            if (id === 'secLogin' && !document.getElementById('secDriverPanel').classList.contains('hidden')) {
+                limparPainelMotorista();
+                state.sig = null;
+                document.getElementById('headerRoleSubtitle').innerText = 'Sistema de Gestão';
+            }
             ['secLogin', 'secDemoEscolha', 'secGovBrInvite', 'secDriverPanel', 'secMasterPanel'].forEach(s => document.getElementById(s).classList.add('hidden'));
             document.getElementById(id).classList.remove('hidden');
             document.body.classList.toggle('no-header', id === 'secLogin' || id === 'secDemoEscolha' || id === 'secGovBrInvite');
@@ -4065,10 +4165,23 @@
         }
 
         function renderDriverPanel() {
+            if (state.profile?.role !== 'driver' || !state.features) return;
             DOC_REG = [];
-            try { renderDriverExtras(); } catch (e) { console.error(e); }
-            try { renderDriverProfileExtras(); } catch (e) { console.error(e); }
-            try { const n = meusRecibosLista().length; document.getElementById('meusRecibosCount').textContent = n || ''; } catch (e) {}
+            const pagamento = feat('pagamento');
+            document.getElementById('btnMeusRecibos').classList.toggle('hidden', !pagamento);
+            if (pagamento) {
+                try { renderDriverExtras(); } catch (e) { console.error(e); }
+                try { renderDriverProfileExtras(); } catch (e) { console.error(e); }
+                try { const n = meusRecibosLista().length; document.getElementById('meusRecibosCount').textContent = n || ''; } catch (e) {}
+            } else {
+                limparPixMotorista();
+                for (const id of ['drvProfileExtras', 'drvPixBanner', 'drvResumoSemana', 'meusRecibosCount', 'tabDrvPayment']) {
+                    const original = telasVazias.get('secDriverPanel').querySelector('#' + id);
+                    const atual = document.getElementById(id);
+                    atual.replaceChildren();
+                    atual.replaceWith(original.cloneNode(true));
+                }
+            }
             try { const p = state.profile || {}, ex = p.pix_extra || {}; document.getElementById('btnAvisoDev').classList.toggle('hidden', !p.vehicle_id || !!ex.devolucao || !!ex.contrato_encerrado || !!ex.sem_cobranca); } catch (e) {}
             updateInstallApkButton();
             checkApkUpdate();
@@ -4090,16 +4203,18 @@
             }
 
             const payBadge = document.getElementById('paymentBadgeContainer');
-            const statusText = document.getElementById('drvPayStatusText');
-            const selo = seloPagamento(driver);
-            const cor = selo.atraso ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300'
-                : selo.parcial ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
-                : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300';
-            const icone = selo.atraso ? 'fa-triangle-exclamation' : selo.parcial ? 'fa-clock' : 'fa-circle-check';
-            payBadge.innerHTML = `<span class="px-3 py-1 ${cor} font-bold text-xs rounded-full flex items-center gap-1.5"><i class="fa-solid ${icone}"></i> ${selo.texto}</span>`;
-            statusText.className = "px-3 py-1 text-xs font-bold rounded-full " + cor;
-            statusText.innerText = selo.texto;
-
+            payBadge.replaceChildren();
+            if (pagamento) {
+                const statusText = document.getElementById('drvPayStatusText');
+                const selo = seloPagamento(driver);
+                const cor = selo.atraso ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300'
+                    : selo.parcial ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+                    : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300';
+                const icone = selo.atraso ? 'fa-triangle-exclamation' : selo.parcial ? 'fa-clock' : 'fa-circle-check';
+                payBadge.innerHTML = `<span class="px-3 py-1 ${cor} font-bold text-xs rounded-full flex items-center gap-1.5"><i class="fa-solid ${icone}"></i> ${selo.texto}</span>`;
+                statusText.className = "px-3 py-1 text-xs font-bold rounded-full " + cor;
+                statusText.innerText = selo.texto;
+            }
             showContractDoc(contractDocShown || 'contrato');
             renderCnhBanner();
 
@@ -4138,6 +4253,14 @@
                 hydrateImages(inspEl);
             }
 
+            if (!pagamento) {
+                const capa = capaDaFrota(vehicle, driver, null);
+                document.getElementById('drvFrota').innerHTML = capa;
+                document.getElementById('drvNomePerfil').textContent = driver.name || '';
+                document.getElementById('drvPerfil').classList.toggle('comCarro', !!capa);
+                applyDriverFeatures();
+                return;
+            }
             const dueEl = document.getElementById('drvDueText');
             const banner = document.getElementById('drvPixBanner');
             const weekRecs = driver.pix_sent_at ? state.receipts.filter(r => new Date(r.created_at) >= new Date(driver.pix_sent_at)) : [];
@@ -4179,7 +4302,11 @@
                 ? `<p>Cobrança da semana <b>${fmtMoney(curCharge.h.amount)}</b></p><p>Já pago nesta cobrança <b>${fmtMoney(curPaid)}</b></p>` : '';
             const dueGone = !!driver.pix_due_at && Date.now() > new Date(driver.pix_due_at).getTime();
             const atrasoLinha = atrDrv.encargos > 0.005 ? `<br><b>Total atualizado com atraso: ${fmtMoney(deveExibirSaldo)}</b> (principal ${fmtMoney(atrDrv.principal)} + multa ${atrDrv.cfg.multa_pct}%: ${fmtMoney(atrDrv.multa)} + juros ${atrDrv.cfg.juros_mes_pct}% a.m. · ${atrDrv.diasMax}d: ${fmtMoney(atrDrv.juros)}).` : '';
-            if (driver.pix_due_at && (!paidThisPix || hasOpenDebt) && !hasPendingRec && dueGone) {
+            const aguardandoPix = dueGone && curCharge?.h.aguarda_pix_atraso && curRemaining > 0.005;
+            if (aguardandoPix && !hasPendingRec) {
+                banner.className = 'rounded-2xl p-4 bg-blue-50 text-blue-900';
+                banner.textContent = 'Prazo encerrado. Até a emissão do Pix de atraso, esta cobrança fica sem multa e juros.';
+            } else if (driver.pix_due_at && (!paidThisPix || hasOpenDebt) && !hasPendingRec && dueGone) {
                 banner.className = "bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-700 text-red-900 dark:text-red-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3";
                 banner.innerHTML = `<div class="text-sm"><b><i class="fa-solid fa-clock mr-1"></i> Prazo de pagamento encerrado</b><br>O prazo terminou em ${fmtDue(driver.pix_due_at)} às 23:59.${curPaid > 0.005 ? ` Já pago: <b>${fmtMoney(curPaid)}</b> · Falta: <b>${fmtMoney(deveExibirSaldo)}</b>.` : ''}${atrasoLinha} Se já pagou, envie o comprovante; se não, pague pelo Pix atualizado ou fale com o locador.</div>
                     <button onclick="switchDriverTab('payment'); document.getElementById('drvTabs').scrollIntoView({ behavior: 'smooth' })" class="px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold whitespace-nowrap">${pendParcial ? 'Ver pedido de Pix' : 'Ver pagamento'}</button>`;
@@ -4263,7 +4390,8 @@
                 pNotice.className = 'hidden'; pNotice.innerHTML = '';
             }
             const podeParcial = restanteTotal >= 1 && !exDrv.sem_cobranca && !exDrv.contrato_encerrado;
-            const ajuda = vencido ? 'O Pix sai na hora, sem autorização. A multa é cobrada uma única vez. Os próximos juros incidem sobre o principal que faltar.'
+            const ajuda = aguardandoPix ? 'O Pix de atraso será solicitado a partir das 4h de Brasília. Só o saldo que faltar na emissão terá encargos.'
+                : vencido ? 'O Pix sai na hora, sem autorização. A multa é cobrada uma única vez. Os próximos juros incidem sobre o principal que faltar.'
                 : pendParcial ? 'Um novo pedido substitui o anterior.'
                 : curPaid > 0 || weekRecs.some(r => !r.rejected_at) ? 'Para pagar menos que o saldo, aguarde a autorização da locadora.'
                 : 'Você pode pagar uma parte ou o saldo inteiro.';
@@ -4350,6 +4478,7 @@
         }
 
         function switchDriverTab(tab) {
+            if (!feat(({ crlv:'crlv', contract:'contrato', payment:'pagamento', inspection:'vistoria' })[tab])) return;
             ['crlv', 'contract', 'payment', 'inspection'].forEach(t => {
                 const cap = t.charAt(0).toUpperCase() + t.slice(1);
                 const btn = document.getElementById('tabBtn' + cap);
@@ -4603,14 +4732,18 @@
             return (d && (d.vehicle_id || (d.pix_extra && d.pix_extra.contrato_encerrado && d.pix_extra.contrato_encerrado.veiculo_id))) || null;
         }
         async function enviarPedidoParcialAsaas(valor, btn) {
+            if (!feat('pagamento')) return;
+            const conta = state;
             if (DEMO) { showToast('Na demonstração o Pix parcial pelo Asaas não é gerado.'); return; }
             const old = btn ? btn.innerHTML : '';
             if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> Gerando Pix...'; }
             try {
                 const { data, error } = await sb.functions.invoke('motora-asaas', { body: { acao: 'pix_parcial', valor } });
                 if (error || !data || !data.ok) throw new Error((data && data.error) || (error && error.message) || 'Não foi possível gerar o Pix.');
+                if (conta !== state || !feat('pagamento')) return;
                 document.getElementById('drvValorParcial').value = '';
                 await reload();
+                if (conta !== state || !feat('pagamento')) return;
                 if (data.pendente) showToast(`Pedido de ${fmtMoney(data.valor)} enviado! Aguardando autorização do administrador.`);
                 else showToast(`Pix de ${fmtMoney(data.valor)} gerado! Confira o QR Code na aba Pagamento.`);
             } catch (e) {
@@ -5754,7 +5887,10 @@
             el.addEventListener('focus', () => setTimeout(fim, 0));
             el.addEventListener('click', fim);
         }
-        ['appAmount', 'appExpAmount', 'expAmount'].forEach(id => mascaraCentavos(document.getElementById(id)));
+        function iniciarMascaras() {
+            ['appAmount', 'appExpAmount', 'expAmount'].forEach(id => mascaraCentavos(document.getElementById(id)));
+        }
+        iniciarMascaras();
         function fmtMoney(n) { return Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
         function fmtDate(d) { return d ? new Date(String(d).length === 10 ? d + 'T12:00:00-03:00' : d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '-'; }
         function todayISO() { return new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }); }
@@ -6062,10 +6198,12 @@
             const next = { ...cur, ativo, multa_pct, juros_mes_pct, vigencia_desde: cur.vigencia_desde || '2026-11-12' };
             return withBtn(btn, 'Salvando...', async () => {
                 try {
+                    const featCur = await loadDriverFeatures();
+                    if (!featCur) throw new Error('Não foi possível conferir as preferências. Tente novamente.');
                     const { error } = await sb.from('app_settings').upsert({ key: 'atraso_config', value: next, updated_at: new Date().toISOString() });
                     if (error) throw error;
-                    const featCur = await loadDriverFeatures().catch(() => allFeaturesOn());
-                    await sb.from('app_settings').upsert({ key: 'driver_features', value: { ...featCur, _atraso: next }, updated_at: new Date().toISOString() });
+                    const resultado = await sb.from('app_settings').upsert({ key: 'driver_features', value: { ...featCur, _atraso: next }, updated_at: new Date().toISOString() });
+                    if (resultado.error) throw resultado.error;
                     state.atrasoCfg = next;
                     showToast(`Juros e multa salvos: ${multa_pct}% multa + ${juros_mes_pct}% ao mês.`);
                 } catch (e) { showToast(friendlyError(e), 'error'); }
@@ -6094,7 +6232,9 @@
             const limiteMs = Math.max(new Date(dueAtIso).getTime(), new Date(prazoUtil + 'T23:59:59.999-03:00').getTime());
             if (!(ref > limiteMs)) return { dias: 0, multa: 0, juros: 0, encargos: 0, total: base };
             const refDate = atrasoDataBR(ref);
-            const dias = Math.max(1, Math.round((Date.parse(refDate + 'T12:00:00Z') - Date.parse(dueDate + 'T12:00:00Z')) / 86400000));
+            const inicio = cfg?.emissao ? atrasoDataBR(cfg.emissao) : '';
+            const dias = inicio ? Math.max(1, 1 + Math.round((Date.parse(refDate) - Date.parse(inicio)) / 86400000))
+                : Math.max(1, Math.round((Date.parse(refDate + 'T12:00:00Z') - Date.parse(dueDate + 'T12:00:00Z')) / 86400000));
             const multaPct = Number(cfg && cfg.multa_pct != null ? cfg.multa_pct : 10);
             const jurosMesPct = Number(cfg && cfg.juros_mes_pct != null ? cfg.juros_mes_pct : 2);
             const multa = (cfg && cfg.sem_multa) ? 0 : r2(base * (multaPct / 100));
@@ -6113,7 +6253,7 @@
                 if (m) multaTags.add(m[1]);
             });
             const ref = nowMs != null ? Number(nowMs) : Date.now();
-            const venc = al.charges.filter(c => c.remaining > 0.005 && c.h.due_at && new Date(c.h.due_at).getTime() < ref);
+            const venc = al.charges.filter(c => !c.h.aguarda_pix_atraso && c.remaining > 0.005 && c.h.due_at && new Date(c.h.due_at).getTime() < ref);
             const principal = r2(venc.filter(c => !c.h.encargo_de).reduce((t, c) => t + c.remaining, 0));
             let multa = 0, juros = 0, diasMax = 0;
             const ate = new Map();
@@ -6128,8 +6268,8 @@
             al.charges.forEach(c => {
                 if (c.remaining <= 0.005) return;
                 acumulado = r2(acumulado + c.remaining);
-                if (!c.h.due_at || Date.parse(c.h.due_at) >= ref || ehLinhaEncargo(c.h.description)) return;
-                const enc = calcEncargosAtraso(c.remaining, c.h.due_at, ref, { ...cfg, sem_multa: multaTags.has(String(c.h.id)) });
+                if (c.h.aguarda_pix_atraso || !c.h.due_at || Date.parse(c.h.due_at) >= ref || ehLinhaEncargo(c.h.description)) return;
+                const enc = calcEncargosAtraso(c.remaining, c.h.due_at, ref, { ...cfg, emissao: c.h.pix_atraso_em, sem_multa: multaTags.has(String(c.h.id)) });
                 const ultimo = ate.get(c.h.id);
                 if (ultimo && enc.dias > 0) {
                     const dias = Math.max(0, Math.round((Date.parse(atrasoDataBR(ref)) - Date.parse(ultimo)) / 86400000));
@@ -8382,6 +8522,7 @@ td{padding:5px 4px;border-bottom:1px solid #f3f4f6;vertical-align:top;word-wrap:
             });
         }
         function openMeusRecibos() {
+            if (!feat('pagamento')) return;
             const list = meusRecibosLista(), box = document.getElementById('meusRecibosList');
             document.getElementById('meuReciboView').classList.add('hidden');
             box.classList.remove('hidden');
@@ -9707,13 +9848,17 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
             { k: 'notif', name: 'Aviso obrigatório de notificações', desc: 'Pede para o motorista ativar os avisos no celular.' },
         ];
         const allFeaturesOn = () => Object.fromEntries(DRIVER_FEATURES.map(f => [f.k, true]));
-        function feat(k) { return !state.features || state.features[k] !== false; }
+        function feat(k) { return !!state.features && state.features[k] !== false; }
         async function loadDriverFeatures() {
             try {
                 const { data, error } = await sb.from('app_settings').select('value').eq('key', 'driver_features').maybeSingle();
-                if (error || !data || !data.value) return allFeaturesOn();
-                return { ...allFeaturesOn(), ...data.value };
-            } catch (e) { return allFeaturesOn(); } // em caso de erro mostra tudo (nunca esconde por engano)
+                if (error) return null;
+                if (data === null) return allFeaturesOn();
+                const cfg = data?.value;
+                if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return null;
+                if (DRIVER_FEATURES.some(({ k }) => k in cfg && typeof cfg[k] !== 'boolean')) return null;
+                return { ...allFeaturesOn(), ...cfg };
+            } catch (_) { return null; }
         }
         async function saveDriverFeatures(cfg) {
             const payload = state.atrasoCfg ? { ...cfg, _atraso: state.atrasoCfg } : cfg;
@@ -9724,6 +9869,10 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
             const box = document.getElementById('cfgFeatures');
             box.innerHTML = '<p class="text-xs text-gray-400"><i class="fa-solid fa-spinner fa-spin"></i> Carregando...</p>';
             const cfg = await loadDriverFeatures();
+            if (!cfg) {
+                box.innerHTML = '<button type="button" onclick="drawFeatureToggles()">Não foi possível carregar. Tentar novamente</button>';
+                return;
+            }
             box.innerHTML = DRIVER_FEATURES.map(f => `
                 <label class="flex items-center justify-between gap-3 py-2 border-t border-gray-200 dark:border-gray-700 cursor-pointer">
                     <span class="min-w-0"><span class="block text-sm font-semibold">${f.name}</span><span class="block text-xs text-gray-500 dark:text-gray-400">${f.desc}</span></span>
@@ -9759,6 +9908,7 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
             const ph = document.getElementById('drvPhoto');
             ph.classList.toggle('hidden', !feat('foto'));
             if (feat('foto') && state.profile) fillAvatar(ph, state.profile.id, state.profile.name);
+            else ph.replaceWith(ph.cloneNode(false));
         }
 
         // ===== PIX: conferência do código e QR code desenhado no aparelho =====
@@ -10232,7 +10382,7 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
                     total_pago: fmtMoney(soma(al.pays, p => p.val)), pagamentos: al.pays.length,
                     pagamentos_sem_valor_no_comprovante: estimados,
                     em_aberto: fmtMoney(soma(al.charges, c => c.remaining > 0.005 ? c.remaining : 0)),
-                    vencido: fmtMoney(soma(al.charges.filter(c => c.h.due_at && new Date(c.h.due_at).getTime() < agora), c => c.remaining > 0.005 ? c.remaining : 0)),
+                    vencido: fmtMoney(soma(al.charges.filter(c => !c.h.aguarda_pix_atraso && c.h.due_at && new Date(c.h.due_at).getTime() < agora), c => c.remaining > 0.005 ? c.remaining : 0)),
                     credito: fmtMoney(soma(al.pays, p => p.left)),
                     caucao: cau ? { total: fmtMoney(cau.total), pago: fmtMoney(cau.pago), falta: fmtMoney(cau.falta) } : 'sem caução',
                     despesas_e_multas: m.slice(-20).map(i => ({ o_que: i.desc, valor: fmtMoney(i.valor), data: fmtDate(i.data), situacao: multaPagaAuto(d, i) ? 'paga' : i.cobrada ? 'cobrada no Pix' : 'vai no próximo Pix' })),
@@ -10732,15 +10882,16 @@ p{margin:2px 0;overflow-wrap:anywhere} .dest{font-size:16px;font-weight:700;marg
         var contractDocShown = null;
 
         async function loadTermsAcceptances(profile) {
+            const conta = state;
             try {
                 let q = sb.from('terms_acceptances').select('*').order('accepted_at', { ascending: false });
                 if (profile.role !== 'master') q = q.eq('driver_id', profile.id);
                 const { data, error } = await q;
                 if (error) throw error;
-                state.terms = data || []; state.termsReady = true;
+                conta.terms = data || []; conta.termsReady = true;
             } catch (e) {
                 // tabela ainda não criada no banco: não trava o motorista; o master vê o aviso para criar
-                state.terms = []; state.termsReady = false;
+                conta.terms = []; conta.termsReady = false;
             }
         }
         function termsOf(driverId) { return state.terms.filter(t => t.driver_id === driverId); }
@@ -11506,7 +11657,7 @@ notify pgrst, 'reload schema';`;
         async function exitGovBrInviteToLogin() {
             history.replaceState(null, '', location.pathname);
             const { data } = await sb.auth.getSession();
-            if (data && data.session) { state.user = data.session.user; await loadAndRender(); }
+            if (data && data.session) { if (state.user && state.user.id !== data.session.user.id) limparConta(); state.user = data.session.user; await loadAndRender(); }
             else showSection('secLogin');
         }
 

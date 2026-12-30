@@ -1,4 +1,4 @@
-﻿const CACHE = 'motora-v146';
+﻿const CACHE = 'motora-v147';
 const BASE = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'logo-animada.gif', 'tailwind.css', 'design-premium.css',
   'frota/cidade.svg', 'frota/palio.png', 'frota/hb20s.png', 'frota/dolphin.webp'];
 

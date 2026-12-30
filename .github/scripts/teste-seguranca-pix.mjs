@@ -70,6 +70,7 @@ await exec(datas + parte(sql('2026-12-16-pix-restante'), 'create table if not ex
 await exec(sql('2026-12-25-link-parcial') + sql('2026-12-25-link-parcial-ativar'));
 await exec(sql('2026-12-25-seguranca-qrs') + sql('2026-12-25-seguranca-qrs-ativar'));
 await exec(sql('2026-12-25-teste-pix-isolado'));
+await exec(sql('2026-12-30-atraso-na-emissao'));
 
 // ---------- cliente do banco com o mesmo formato do supabase-js ----------
 function cliente() {
@@ -350,18 +351,62 @@ await teste('prazo vence enquanto o Pix é criado: nada é entregue e o código 
   await cenario(); asaas.falhar = m => { if (m === 'POST') { asaas.falhar = null; asaas.espera = exec('update motora_links_parciais set validade=now()'); } return false; };
   const r = await link(50000); await asaas.espera; assert.equal(r.status, 410); assert.equal((await perfil()).pix_amount, 1500); assert.equal(vivos().length, 1);
 });
+await teste('primeiro Pix de atraso às 4h de Brasília, inclusive após prorrogação de fim de semana', async () => {
+  for (const [venc,dia] of [['2026-12-28','2026-12-29'],['2026-12-26','2026-12-29'],['2026-12-27','2026-12-29']]) {
+    assert(await um('select motora_inicio_pix_atraso($1) = $2::timestamptz', [venc+'T23:59:59-03:00',dia+'T04:00:00-03:00']));
+  }
+});
+await teste('sem atraso e sem encargos antes do novo Pix, mesmo com falha do Asaas. Multa única no saldo', async () => {
+  await cenario("now()-interval '10 days'");
+  const baixa = async valor => banco.query("insert into receipts(driver_id,confirmed_at,ai_result) values($1,now(),$2)", [A,{valor}]);
+  const emitir = () => acao({acao:'atualizar_atraso',driver_id:A,automatico:true});
+  await exec("select reallocate_driver_payments('"+A+"')");
+  assert.equal((await perfil()).payment_status,'Em dia');
+  asaas.falhar = m => m === 'POST';
+  assert.equal((await emitir()).ok,false);
+  assert.equal((await perfil()).payment_status,'Em dia');
+  assert.equal(await um("select aguarda_pix_atraso from pix_history"),true);
+  asaas.falhar = null;
+  await baixa(1000);
+  assert.equal(await saldo(),500);
+  assert.equal((await perfil()).payment_status,'Em dia');
+  assert.equal((await emitir()).ok,true);
+  const p = await perfil();
+  assert.equal(p.payment_status,'Em atraso');
+  assert.equal(p.pix_amount,550.33);
+  assert.equal(p.pix_extra.atraso_qr.multa,50);
+  assert.equal(p.pix_extra.atraso_qr.juros,0.33);
+  assert.equal(await um("select aguarda_pix_atraso from pix_history"),false);
+  await emitir();
+  assert.equal((await perfil()).pix_extra.asaas.qr,p.pix_extra.asaas.qr);
+  await baixa(250);
+  assert.equal(await saldo(),300.33);
+  await baixa(300.33);
+  assert.equal(await saldo(),0);
+  assert.equal((await perfil()).payment_status,'Em dia');
+  assert.equal(await um('select count(*)::int from pix_history where encargo_de is not null'),1);
+});
+await teste('quitação antes da emissão não gera multa, juros nem Pix de atraso', async () => {
+  await cenario("now()-interval '10 days'");
+  await banco.query('insert into receipts(driver_id,confirmed_at,ai_result) values($1,now(),$2)', [A,{valor:1500}]);
+  await acao({acao:'atualizar_atraso',driver_id:A,automatico:true});
+  assert.equal((await perfil()).payment_status,'Em dia');
+  assert.equal(await saldo(),0);
+  assert.equal(await conta('pix_history'),1);
+  assert.equal(asaas.qrs.size,1);
+});
 await teste('código do link venceu com saldo aberto: a rotina repõe com multa única e juros simples', async () => {
   await cenario(); await link(50000);
   await exec(`begin;select set_config('motora.keep_pix_dates','1',true);update pix_history set due_at=now()-interval '10 days';update profiles set pix_due_at=now()-interval '10 days' where id='${A}';commit;
     update motora_pix_qrs set expira_em=now()-interval '10 minutes',atualizado_em=now()-interval '10 minutes' where estado='ativo';delete from eventos;select motora_qr_rotina()`); await eventosAsaas();
-  const p = await perfil(); assert.equal(p.pix_amount, 1660); assert.equal(p.pix_extra.atraso_qr.multa, 150); assert.equal(p.pix_extra.atraso_qr.juros, 10); assert.equal(p.pix_extra.parcial, undefined);
+  const p = await perfil(); assert.equal(p.pix_amount, 1651); assert.equal(p.pix_extra.atraso_qr.multa, 150); assert.equal(p.pix_extra.atraso_qr.juros, 1); assert.equal(p.pix_extra.parcial, undefined);
   assert.deepEqual(vivos(), [p.pix_extra.asaas.qr]); assert.equal(await conta('pix_history'), 1);
   assert((await app(1000)).ok); await webhook(pagar((await perfil()).pix_extra.asaas.qr));
   assert.equal(await um("select count(*)::int from pix_history where encargo_de is not null"), 1); assert.equal(Number(await um('select multa_fixa from pix_history where encargo_de is not null')), 150);
-  assert.equal(await saldo(), 660); assert.equal((await perfil()).pix_amount, 660);
+  assert.equal(await saldo(), 651); assert.equal((await perfil()).pix_amount, 651);
 });
 await teste('tirar encargos não devolve à tela um código já cancelado', async () => {
-  await cenario("now()-interval '10 days'"); assert.equal((await acao({ acao: 'atualizar_atraso', driver_id: A })).ok, true); assert.equal((await perfil()).pix_amount, 1660);
+  await cenario("now()-interval '10 days'"); assert.equal((await acao({ acao: 'atualizar_atraso', driver_id: A })).ok, true); assert.equal((await perfil()).pix_amount, 1651);
   await exec(`delete from eventos;select master_tirar_encargos('${A}')`); assert.equal((await perfil()).pix_code, null); await eventosAsaas();
   const p = await perfil(); assert.equal(p.pix_amount, 1500); assert.deepEqual(vivos(), [p.pix_extra.asaas.qr]); assert.equal(await saldo(), 1500);
 });

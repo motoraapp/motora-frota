@@ -1,9 +1,9 @@
 # Mapa de linhas do código (gerado por ferramentas/mapa.mjs, não edite à mão)
 
-Gerado em 28/12/2026, 09:52:01. Procure aqui com Grep e leia só as linhas indicadas.
+Gerado em 29/12/2026, 22:41:55. Procure aqui com Grep e leia só as linhas indicadas.
 Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 
-## index.html (14538 linhas)
+## index.html (14689 linhas)
 
 16: <!-- Tailwind CSS compilado (sem observador em tempo real para toque instantâneo) -->
 18: <!-- Font Awesome Icons -->
@@ -28,887 +28,893 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 262: #secGovBrInvite
 276: <!-- PAINEL DO MOTORISTA -->
 277: #secDriverPanel
-279: <!-- Card do Veículo Vinculado -->
-295: <!-- Renderizado via JS: Status "Em dia" ou "Em atraso" -->
-314: <!-- Botão "Instalar app" (só aparece em celular Android, fora do próprio app) -->
-319: <!-- Aviso: nova versão do app Android -->
-322: <!-- Aviso vermelho: notificações desligadas -->
-325: <!-- Aviso vermelho: CNH vencida (com botão para enviar a nova) -->
-329: <!-- Aviso de Pix / pagamento pendente -->
-332: <!-- Navegação de Abas -->
-350: <!-- Conteúdo das Abas Motorista -->
-353: <!-- Aba CRLV-e -->
-354: #tabDrvCrlv
-359: <!-- Renderizado dinamicamente -->
-363: <!-- Aba Contrato -->
-364: #tabDrvContract
-374: <!-- Renderizado dinamicamente -->
-378: <!-- Aba Vistoria -->
-379: #tabDrvInspection
-386: <!-- Aba Pagamento -->
-387: #tabDrvPayment
-400: <!-- Caução e multas do motorista -->
-402: <!-- Valor e descrição da cobrança -->
-412: <!-- Seção Pix -->
-426: <!-- QR Code Renderizado aqui -->
-462: <!-- Seção Upload de Comprovante -->
-479: <!-- Lista de comprovantes -->
-484: <!-- Recibos quando o contrato está encerrado -->
-491: <!-- Folha do Pix do Asaas (aparece na tela inicial do motorista quando o Pix foi criado) -->
-507: <!-- PAINEL MASTER (ADMINISTRAÇÃO) -->
-508: #secMasterPanel
-548: <!-- Aviso: falta criar a tabela dos termos no banco -->
-551: <!-- SUB-ABA: GESTÃO DE VEÍCULOS -->
-553: <!-- Lista de Veículos -->
-569: <!-- Renderizado via JS -->
-576: <!-- Form de Adicionar Veículo -->
-623: <!-- SUB-ABA: CONTRATOS DE LOCAÇÃO E VISTORIAS -->
-723: <!-- SUB-ABA: GESTÃO DE MOTORISTAS -->
-729: <!-- Lista de Motoristas (sem moldura: os cartões já são a moldura) -->
-734: <!-- Cartões dos motoristas: renderizados em renderMasterPanel (cartão curto + "Mais ações") -->
-739: <!-- Fichas Arquivadas (após marcar caução pago) -->
-748: <!-- Form de Adicionar Motorista -->
-843: <!-- Barra de baixo do dono (só no design novo) -->
-854: <!-- MODAL PRIMEIRO LOGIN -->
-855: #modalFirstLogin
-889: <!-- MODAL OBRIGATÓRIO: ATIVAR NOTIFICAÇÕES (MOTORISTA) -->
-890: #modalNotif
-903: <!-- MODAL VISTORIA (MASTER) -->
-904: #modalInspection
-917: <!-- MODAL CONFIGURAÇÕES (MASTER) -->
-918: #modalSettings
-1058: <!-- MODAL TEMAS -->
-1059: #modalThemes
-1070: <!-- MODAL DADOS DE ACESSO DO MOTORISTA NOVO -->
-1071: #modalCreds
-1086: <!-- JANELA DE CONFIRMAÇÃO DO APP (substitui confirm/prompt do navegador; ver uiDialogo) -->
-1101: <!-- MODAL FICHA DO MOTORISTA (MASTER) -->
-1102: #modalDriverFile
-1144: <!-- CONTRATO DE LOCAÇÃO (rental_contracts + ações) -->
-1148: <!-- ENCERRAMENTO DE CONTRATO (profiles.pix_extra.contrato_encerrado) -->
-1177: <!-- CAUÇÃO do motorista (guardada em profiles.pix_extra.caucao) -->
-1192: <!-- MULTAS E OUTRAS DESPESAS a pagar pelo motorista (profiles.pix_extra.multas) -->
-1261: <!-- MODAL CONTROLE FINANCEIRO (MASTER) -->
-1262: <!-- RECIBO DE PAGAMENTO (MASTER -> motorista pelo WhatsApp) -->
-1263: #modalRecibo
-1282: <!-- ÁREA DO PIX (MASTER): escolhe o motorista e envia, edita ou exclui o Pix -->
-1283: #modalPixArea
-1299: <!-- ÁREA IA (MASTER): mensagens de WhatsApp prontas para cada aviso enviado ao motorista -->
-1300: #modalIA
-1382: <!-- MEUS RECIBOS (motorista): todos os recibos pagos, cada um em PDF -->
-1383: <!-- TROCAR MINHA SENHA (motorista e dono) -->
-1384: #modalEditVeh
-1421: #modalSenha
-1444: #modalAvisoDev
-1470: #modalMeusRecibos
-1488: <!-- E-MAIL: a IA escreve, o dono confere e só então envia (sai pela conta Google do dono) -->
-1489: #modalEmail
-1509: <!-- RELATÓRIO DO FINANCEIRO (segue o período e os filtros escolhidos) -->
-1510: #modalReport
-1525: #modalFinCardDetail
-1538: #modalFinance
-1572: <!-- FILTROS -->
-1622: <!-- DESPESAS DO APLICATIVO (gasolina, alimentação...) -->
-1642: <!-- MODAL DESPESAS DO VEÍCULO (MASTER) -->
-1643: #modalExpenses
-1678: <!-- MODAL NOVO PIX -->
-1679: #modalNewPix
-1731: <!-- VALORES DA COBRANÇA: aluguel do carro (automático) + acréscimo − desconto -->
-1789: <!-- CORRIGIR RECIBO: muda só o texto e o período; valor e comprovante não mudam -->
-1790: #modalCorrigirRecibo
-1804: <!-- MODAL WIZARD DE CONTRATO DE LOCAÇÃO -->
-1805: #modalContractWizard
-1821: <!-- Seleção Motorista & Veículo -->
-1833: <!-- Locador -->
-1854: <!-- Locatário -->
-1875: <!-- Veículo -->
-1898: <!-- Configuração Comercial -->
-1974: <!-- Anexo I: Termo de Vistoria e Entrega Integrado -->
-2042: <!-- Cláusulas editáveis -->
-2054: <!-- Prévia -->
-2068: <!-- MODAL DETALHE, ASSINATURAS E HISTÓRICO DO CONTRATO -->
-2069: #modalContractDetail
-2082: <!-- MODAL GERADOR DE TERMO DE VISTORIA (ENTREGA E DEVOLUÇÃO) -->
-2083: #modalInspectionTerm
-2144: <!-- Fotos da vistoria (lote + reuso + análise IA + confirmação obrigatória de avarias) -->
-2167: <!-- Resumo de Avarias Confirmadas + Checklist Bilateral + Ressalvas -->
-2207: <!-- MODAL DETALHE E ASSINATURAS DO TERMO DE VISTORIA -->
-2208: #modalInspectionTermDetail
-2221: <!-- MODAL CONFIRMAÇÃO DE DANO DETECTADO PELA IA (OBRIGATÓRIO ANTES DE NOMEAR) -->
-2222: #modalInspDamageConfirm
-2237: <!-- MODAL VISUALIZADOR DE DOCUMENTOS/COMPROVANTES -->
-2238: #modalDocViewer
-2246: #modalDocBody
-2247: <!-- Conteúdo pré-visualizado -->
-2253: #modalTerms
-2267: <!-- NOTIFICAÇÕES TOAST -->
-2284: lsGet()
-2285: lsSet()
-2286: lsDel()
-2309: demoLoginRole()
-2313: demoId()
-2314: demoSave()
-2315: demoSaved()
-2317: *datas no horário de Brasília*
-2318: demoLocal()
-2319: demoParts()
-2320: demoDay()
-2321: demoNextDue()
-2326: *dados fictícios (4 meses)*
-2327: demoBuild()
-2573: *documentos fictícios (imagem gerada na hora)*
-2574: *documentos e fotos fictícios (desenhados na hora; campos com AAAA/0000 e tarja "NÃO É REAL")*
-2575: demoDocBlob()
-2653: *"banco de dados" na memória, com a mesma forma de uso do Supabase*
-2654: demoQuery()
-2677: out()
-2683: run()
-2724: demoOnUpdate()
-2734: demoOnInsert()
-2881: demoClient()
-3084: demoStart()
-3092: demoStop()
-3098: abrirDemo()
-3105: trocarDemo()
-3110: demoBanner()
-3125: toEmail()
-3129: showLogin()
-3133: esc()
-3138: toBRTInput()
-3151: parseBRTInputToIso()
-3160: dataHoraBR()
-3174: uiDialogo()
-3222: uiConfirm()
-3231: uiPrompt()
-3237: friendlyError()
-3247: unwrapInvokeResult()
-3267: devicePrefs()
-3270: saveDevicePrefs()
-3273: docRef()
-3274: viewDocIdx()
-3276: setBusy()
-3319: **TEMAS**
-3328: currentTheme()
-3333: applyTheme()
-3334: openThemes()
-3344: pickTheme()
-3350: toggleDarkMode()
-3352: **DESIGN NOVO / ANTIGO (escolhido pelo dono; o dos motoristas fica no banco e vale para todos)**
-3354: loadDesignCfg()
-3361: applyDesign()
-3378: markMasterNav()
-3385: fillDesignCfg()
-3390: saveDesign()
-3404: showToast()
-3413: **TROCAR MINHA SENHA (o motorista troca a senha padrão por uma só dele)**
-3414: senhaErro()
-3415: abrirSenha()
-3424: salvarIaCodigo()
-3434: fecharSenha()
-3435: salvarSenha()
-3458: loginUserInput()
-3463: loginErro()
-3467: verSenha()
-3477: acessoEl()
-3478: acessoErro()
-3479: abrirAcesso()
-3500: fecharAcesso()
-3505: acessoUsarCodigo()
-3509: acessoCancelar()
-3519: chamarAcesso()
-3527: salvarAcesso()
-3559: verificarTrocaAcesso()
-3571: handleLogin()
-3628: logout()
-3649: saveFirstLoginPreferences()
-3672: carregarDados()
-3704: aplicarDados()
-3745: loadAndRender()
-3774: autoRefresh()
-3816: markUpdated()
-3821: reload()
-3826: renderApp()
-3875: **MASTER ENTRA NA CONTA REAL DO MOTORISTA (sem a senha dele)**
-3878: masterBack()
-3880: viewAsDriver()
-3903: exitViewAs()
-3923: viewOnly()
-3924: renderViewAsBanner()
-3934: showSection()
-3939: withBtn()
-3947: toggleDriverStatus()
-3956: isOnline()
-3958: updateStatusToggleUI()
-3971: **BOTÃO "INSTALAR APP" (APK) — só Android; iPhone/iPad e o próprio app não veem**
-3980: checkApkUpdate()
-3995: updateInstallApkButton()
-4018: drvMuseEl()
-4019: drvMuseId()
-4020: drvMuseLimparChave()
-4021: drvMuseOcultarChave()
-4026: drvMuseReset()
-4027: drvMuseStatus()
-4028: drvMuseAlterar()
-4029: drvMuseCopiar()
-4032: fotoDaFrota()
-4044: imagemDaFrota()
-4049: capaDaFrota()
-4067: renderDriverPanel()
-4352: switchDriverTab()
-4367: **CHAVE PIX (guardada no campo pix_link como "chave:tipo|valor")**
-4370: parsePixKey()
-4374: normalizePixKey()
-4382: pixKeyLooksOk()
-4390: togglePixKeyFields()
-4396: updatePixKeyPlaceholder()
-4407: folhaPixAsaas()
-4426: fecharFolhaPix()
-4427: copiarFolhaPix()
-4433: copyPixKey()
-4440: copyPixCode()
-4452: receiptBadge()
-4462: receiptMasterBox()
-4489: receiptAction()
-4496: confirmReceipt()
-4514: rejectReceipt()
-4526: recheckReceipt()
-4535: uploadReceipt()
-4558: switchMasterTab()
-4577: maskPhone()
-4586: waLink()
-4591: allVeh()
-4592: allDrv()
-4593: chargeVehicleId()
-4605: enviarPedidoParcialAsaas()
-4622: pedirPixParcial()
-4632: restaurarPixTotal()
-4637: responderPixParcial()
-4661: contrato30Info()
-4691: encerrarContrato()
-4708: encerrarContratoPrompt()
-4721: reativarContrato()
-4745: marcarCaucaoPagoArquivar()
-4766: desarquivarFicha()
-4784: deliveryInspectionHtml()
-4823: uploadDeliveryPhotos()
-4850: delDeliveryPhoto()
-4868: addCauDesconto()
-4893: puxarMultaCaucao()
-4914: delCauDesconto()
-4936: dfCauDescontosHtml()
-4969: dfContratoRender()
-5013: encerrarContratoConfirmFicha()
-5020: renderMasterPanel()
-5187: renderArchivedDrivers()
-5232: handleAddVehicle()
-5272: deleteVehicle()
-5273: cancelDeleteVehicle()
-5275: confirmDeleteVehicle()
-5299: abrirEditarVeiculo()
-5321: evReadStoredCrlv()
-5346: evReadChosenCrlv()
-5362: fecharEditarVeiculo()
-5363: salvarEditarVeiculo()
-5400: drvCauMostra()
-5407: drvCauLer()
-5415: handleAddDriver()
-5493: marcarSituacao()
-5503: updateDriverPaymentStatus()
-5514: cobrancaAberta()
-5518: proximoDiaISO()
-5519: mudarDiaPagamento()
-5532: tirarEncargos()
-5553: aplicarDiaPagamento()
-5583: deleteDriver()
-5584: cancelDeleteDriver()
-5586: confirmDeleteDriver()
-5608: isImageFile()
-5610: prepareFile()
-5632: uploadFile()
-5643: fileUrl()
-5654: downloadName()
-5658: renderFilePreview()
-5678: renderPdfToCanvas()
-5705: viewDoc()
-5726: **DINHEIRO**
-5727: parseMoney()
-5736: fmtCentavos()
-5740: mascaraCentavos()
-5758: fmtMoney()
-5759: fmtDate()
-5760: todayISO()
-5762: **CONFIGURAÇÕES (Gemini e Google Drive)**
-5764: loadConfigStatus()
-5769: paintConfig()
-5774: fillOwnerVehicleSelect()
-5780: saveOwnerVehicle()
-5802: locadorMerged()
-5815: getLocadoresList()
-5835: locadorForVehicle()
-5844: fillLocadorSettings()
-5864: cfgOnLocadorChange()
-5865: upsertLocadorInList()
-5895: deleteLocadorSetting()
-5911: saveLocadorSettings()
-5939: openSettings()
-5956: fillWhatsLocadora()
-5964: salvarWhatsLocadora()
-5975: closeSettings()
-5976: saveConfig()
-5986: **ASAAS (Financeiro: chave por motorista ativo + Config: conta API)**
-5987: renderAsaasDrivers()
-6014: toggleDriverAsaas()
-6046: getAtrasoCfg()
-6050: fillAtrasoCfg()
-6057: saveAtrasoCfg()
-6074: atrasoDataBR()
-6079: atrasoPrazoUtil()
-6086: calcEncargosAtraso()
-6105: ehLinhaEncargo()
-6106: calcAtrasoMotorista()
-6154: atualizarPixAtraso()
-6167: loadAsaasInfo()
-6181: saveAsaas()
-6189: testarAsaas()
-6196: copiarAsaas()
-6200: testDrive()
-6207: resyncDrive()
-6215: **FICHA DO MOTORISTA**
-6220: museEl()
-6221: limparMuse()
-6229: statusMuse()
-6248: alterarMuse()
-6272: copiarMuse()
-6286: limparCodigoSenha()
-6290: gerarCodigoSenha()
-6305: copiarCodigoSenha()
-6311: openDriverFile()
-6350: closeDriverFile()
-6352: saveDriverFile()
-6419: aiFillDriver()
-6458: **CONTROLE FINANCEIRO**
-6459: finRange()
-6476: dayBR()
-6477: inRange()
-6479: onFinPeriodChange()
-6485: fillFinFilters()
-6493: clearFinFilters()
-6497: updateFinFilterCount()
-6506: openFinance()
-6512: switchFinTab()
-6523: finCardBtn()
-6531: closeFinCardDetail()
-6532: closeFinance()
-6534: collectRentFinData()
-6588: **METAS (02/12/2026, pedido da Dara)**
-6592: metaBarra()
-6596: metaSituacao()
-6601: metaApp()
-6632: metaAluguel()
-6677: metaProjApp()
-6686: metaProjAlu()
-6697: metaLinha()
-6700: abrirMetaDetalhe()
-6772: fecharMetaDetalhe()
-6773: renderMetas()
-6778: renderFinance()
-6837: openFinCardDetail()
-7044: openFinExtrato()
-7139: renderFinExtratoView()
-7220: openFinExtratoReport()
-7237: renderFinGrafico()
-7257: **E-MAIL (a IA escreve, o dono confere e confirma; sai pela conta Google do dono)**
-7259: okEmail()
-7261: openEmailCompose()
-7282: closeEmailCompose()
-7283: sendEmailCompose()
-7298: emailRecibo()
-7303: emailIA()
-7311: **RELATÓRIO DO FINANCEIRO**
-7313: finFiltersText()
-7318: finPeriodText()
-7325: buildReportHtml()
-7347: openFinReport()
-7357: closeFinReport()
-7358: printFinReport()
-7362: shareFinReport()
-7372: emailFinReport()
-7378: **DESPESAS DO VEÍCULO**
-7380: openExpenses()
-7392: closeExpenses()
-7393: fillExpenseTypes()
-7398: createExpenseType()
-7413: aiReadExpense()
-7445: renderExpenses()
-7467: saveExpense()
-7494: deleteExpense()
-7523: inspSlotLabel()
-7526: normalizeInspDbSlot()
-7529: photoDamageBadge()
-7538: buildVehicleInspectionReport()
-7575: copyVehicleInspectionText()
-7583: photoCard()
-7625: inspectionHtml()
-7705: hydrateImages()
-7711: openInspection()
-7719: closeInspection()
-7723: renderInspectionModal()
-7730: uploadInspection()
-7787: deleteInspectionPhoto()
-7807: fmtDue()
-7813: nextDueLocal()
-7824: openNewPix()
-7854: **CAUÇÃO DO MOTORISTA**
-7855: cauOf()
-7856: **DEVOLUÇÃO DO VEÍCULO: aviso com 15 dias, no máximo 2 aluguéis depois do aviso; caução e multas não são mais cobradas**
-7857: devOf()
-7858: devCobrancas()
-7860: devPrevisao()
-7868: dfDevRender()
-7895: dfDevIr()
-7896: dfDevSalvar()
-7901: dfDevAvisar()
-7907: dfDevDesfazer()
-7911: dfDevReceber()
-7920: **CAUÇÃO: parcela mínima de R$ 100; o que sobra vai para a última (12/11/2026, pedido do dono)**
-7924: cauPlano()
-7932: cauParcela()
-7939: cauParcelasTexto()
-7943: cauNext()
-7950: dfCauFill()
-7960: dfCauCalc()
-7988: dfCauRead()
-8001: expTypeName()
-8005: driverFinVehicleId()
-8017: cauEntradaItem()
-8031: cauPagoDespesaItem()
-8046: **CAUÇÃO: quanto já foi pago**
-8048: cauStatus()
-8058: obsResumoHtml()
-8059: cauResumoHtml()
-8064: **MULTAS E OUTRAS DESPESAS**
-8065: multasOf()
-8067: multaPagaAuto()
-8072: multasAbertas()
-8073: multasPendentes()
-8074: multasResumoHtml()
-8082: cobOf()
-8083: dfCobFill()
-8089: dfCobRead()
-8092: dfCobInfo()
-8102: cobResumoHtml()
-8106: ajustesOf()
-8110: ajusteVale()
-8111: isoDia()
-8113: vencProxima()
-8114: previsaoProxima()
-8128: previsaoHtml()
-8132: dfAjRender()
-8138: addAjuste()
-8147: delAjuste()
-8152: abrirAjustes()
-8153: renderProxCobrancas()
-8159: savePixExtra()
-8167: dfMultFill()
-8175: fdPaga()
-8176: dfMultRender()
-8185: toggleMultas()
-8192: addMulta()
-8202: delMulta()
-8210: multaPaga()
-8219: renderDriverExtras()
-8247: mondayAfter()
-8255: renderDriverProfileExtras()
-8321: semanaDoPix()
-8327: **MEUS RECIBOS (área do motorista)**
-8329: meusRecibosLista()
-8333: reciboRowHtml()
-8341: renderEncerradoRecibos()
-8346: openMeuReciboDireto()
-8350: abrirAvisoDev()
-8356: fecharAvisoDev()
-8357: avisoDevTexto()
-8364: enviarAvisoDev()
-8384: openMeusRecibos()
-8391: closeMeusRecibos()
-8392: reciboPdfHtml()
-8403: verMeuRecibo()
-8410: voltarMeusRecibos()
-8411: pdfMeuRecibo()
-8415: shareMeuRecibo()
-8424: **VALORES DA COBRANÇA: aluguel do carro + acréscimo − desconto**
-8425: editVehicleRent()
-8442: nextParcel()
-8448: fillNewPixValues()
-8484: newPixParts()
-8515: **PERÍODO E VENCIMENTO DA COBRANÇA**
-8516: dataISO()
-8517: dataDe()
-8518: dataMais()
-8519: dataBR()
-8520: diasEntre()
-8521: isoSP()
-8522: pixPeriodo()
-8529: pixDesc()
-8530: pixDiasPeriodo()
-8535: marcarAjustesPorVenc()
-8540: pixDatasNovo()
-8549: pixDatasMudou()
-8560: pixAluguelProporcional()
-8568: pixPeriodoInfo()
-8581: pixAddLinha()
-8588: pixLinhas()
-8590: descSoma()
-8600: calcNewPix()
-8609: **RECIBO DE PAGAMENTO**
-8613: receiptValue()
-8614: **COBRAR ATRASO: a IA escreve a mensagem de cobrança e abre na Área IA, pronta para enviar no WhatsApp**
-8615: atrasoDados()
-8619: cobrarAtraso()
-8636: allocatePix()
-8669: seloPagamento()
-8675: reciboData()
-8698: fmtDateTimeBR()
-8699: reciboTexto()
-8750: openRecibo()
-8767: closeRecibo()
-8768: **CORRIGIR RECIBO**
-8770: corrigirLinhaHtml()
-8780: openCorrigirRecibo()
-8803: closeCorrigirRecibo()
-8804: corrigirLer()
-8810: corrigirSoma()
-8817: salvarCorrigirRecibo()
-8834: copyRecibo()
-8839: reciboCanvas()
-8856: reciboPdfBlob()
-8874: shareReciboPdf()
-8890: rotularTabelas()
-8908: areaAberta()
-8909: markAreas()
-8919: closeAreas()
-8923: toggleArea()
-8931: dobraSalva()
-8932: setDobra()
-8937: toggleDobra()
-8944: dobraTopo()
-8951: renderMasterResumo()
-8965: renderMasterTopo()
-8987: loadIA()
-9009: updateIABadge()
-9014: loadIASetting()
-9020: paintIASwitch()
-9026: toggleIA()
-9033: loadRobo()
-9042: iaPrepararQr()
-9047: copiarCodigoRobo()
-9067: paintRobo()
-9096: pedirCodigoRobo()
-9105: toggleRobo()
-9120: iaTodosGerar()
-9138: iaTodosCancelar()
-9142: iaTodosConfirmar()
-9156: loadIARules()
-9161: iaAbrirPdf()
-9167: renderIARules()
-9171: saveIARules()
-9176: addIARule()
-9181: delIARule()
-9185: openIA()
-9200: closeIA()
-9201: iaShow()
-9202: iaPhone()
-9207: renderIA()
-9249: iaAprovar()
-9258: iaPhone2()
-9259: iaSend()
-9290: iaMark()
-9301: iaDelete()
-9312: openPixArea()
-9321: closePixArea()
-9322: renderPixArea()
-9363: irParaMotorista()
-9374: openEditPix()
-9412: deletePix()
-9424: closeNewPix()
-9426: saveNewPix()
-9517: pushSupported()
-9518: isIOS()
-9519: isStandalone()
-9520: b64ToBytes()
-9526: **NOTIFICAÇÕES OBRIGATÓRIAS PARA O MOTORISTA**
-9531: notifStatus()
-9539: stepsList()
-9543: notifHelpHtml()
-9577: renderNotifModal()
-9589: checkDriverNotifications()
-9622: activateFromModal()
-9635: refreshNotifButton()
-9654: subscribePush()
-9669: enableNotifications()
-9689: closeDocViewer()
-9697: **FUNÇÕES DO MOTORISTA (o master liga e desliga em Configurações)**
-9709: allFeaturesOn()
-9710: feat()
-9711: loadDriverFeatures()
-9718: saveDriverFeatures()
-9723: drawFeatureToggles()
-9738: setAllFeatures()
-9749: applyDriverFeatures()
-9764: **PIX: conferência do código e QR code desenhado no aparelho**
-9765: crc16()
-9773: **PIX COPIA E COLA GERADO NO APARELHO (padrão BR Code do Banco Central, sem API de banco)**
-9775: pixTxt()
-9776: pixCampo()
-9777: pixGerarCodigo()
-9787: pixAutoLigado()
-9788: pixAutoMudou()
-9793: gerarPixAuto()
-9809: pixRecebedorCarregar()
-9820: pixRecebedorGuardar()
-9827: pixValid()
-9833: renderPixQr()
-9843: previewNewPixQr()
-9853: **FOTO DO MOTORISTA (recortada da CNH)**
-9854: photoPath()
-9855: fileToCanvas()
-9874: cropPhoto()
-9888: savePhoto()
-9893: photoBoxFrom()
-9899: fillAvatar()
-9910: fillAvatars()
-9923: storedFile()
-9930: photoFromCnh()
-9942: **FOTO DO PERFIL ACOMPANHA A CNH**
-9945: cnhStamp()
-9946: photoFiles()
-9954: avatarPath()
-9959: syncCnhPhotos()
-9983: pickImage()
-9986: changeDriverPhoto()
-10002: **LEITURA AUTOMÁTICA DE DOCUMENTOS (IA)**
-10004: uploadTmp()
-10011: clearTmp()
-10016: aiReadFiles()
-10022: okDateISO()
-10024: noAccents()
-10026: makeUsername()
-10035: titleCase()
-10036: syncNewDriverAccess()
-10042: setNewDriverPhoto()
-10047: pickNewDriverPhoto()
-10051: resetNewDriverForm()
-10059: newDriverDocChosen()
-10093: anoCrlv()
-10097: formatVehicleBrand()
-10102: inferVehicleBrand()
-10111: normalizeCrlvFields()
-10130: applyCrlvFields()
-10143: aiReadCrlv()
-10157: **E-MAIL E TELA COM USUÁRIO E SENHA DO MOTORISTA NOVO**
-10158: sendWelcomeEmail()
-10164: showCredentials()
-10175: demoAssistente()
-10194: **PERGUNTAR À IA (ÁREA IA, só o master)**
-10198: iaChatReset()
-10199: iaNorm()
-10200: iaAcha()
-10206: iaVeicTxt()
-10207: iaCamposVeic()
-10208: iaDataOk()
-10209: iaOpcoes()
-10210: iaTodosMotoristas()
-10214: iaFerramenta()
-10309: renderIAChat()
-10326: iaChatDica()
-10327: iaChatEnviar()
-10362: iaChatNota()
-10363: iaCancelarCartao()
-10364: iaConfirmarCartao()
-10409: **GANHOS APLICATIVO (Uber/99/inDrive) – só o master**
-10410: syncAppFinState()
-10419: renderAppEarnings()
-10501: saveAppEarning()
-10528: workDayISO()
-10529: paintDayOff()
-10538: renderDayOff()
-10545: setDayOff()
-10555: aiReadEarning()
-10588: **DESPESAS DO APLICATIVO**
-10590: appExpCustomTypes()
-10591: fillAppExpTypes()
-10598: onAppExpTypeChange()
-10603: saveAppExpense()
-10628: deleteAppExpense()
-10637: deleteAppEarning()
-10734: loadTermsAcceptances()
-10746: termsOf()
-10747: currentAcceptance()
-10748: needsTermsAcceptance()
-10751: fmtDateTime()
-10754: termsPlainText()
-10758: termsHash()
-10766: openTermsGate()
-10789: termsGateCheck()
-10797: acceptTerms()
-10817: acceptanceHtml()
-10828: openTermsViewer()
-10846: closeTerms()
-10852: downloadTermsCopy()
-10873: termsBadgeMaster()
-10880: termsMasterDetail()
-10921: renderTermsSetupBanner()
-10934: copyTermsSql()
-10944: cnhExpired()
-10945: cnhWaiting()
-10946: onlyDigits()
-10947: normName()
-10949: verifyCnh()
-10961: renderCnhBanner()
-10979: sendNewCnh()
-11027: cnhBadgeMaster()
-11035: applyPendingCnh()
-11043: autoReadNewCnhs()
-11061: cnhPendingHtml()
-11075: recheckPendingCnh()
-11085: rejectPendingCnh()
-11095: showContractDoc()
-11213: inspectPdfSignaturesBytes()
-11232: readPdfFileAsBase64AndInspect()
-11247: govBrSignersList()
-11259: renderGovBrFlowBox()
-11311: driverGovBrBlockHtml()
-11340: govBrPublicAppBaseUrl()
-11344: createGovBrInvite()
-11376: submitMasterGovBrPdf()
-11397: submitDriverGovBrPdf()
-11416: loadGovBrInvitePage()
-11487: submitGovBrInvitePdf()
-11506: exitGovBrInviteToLogin()
-11525: contractPeriodLabel()
-11526: contractStatusBadge()
-11530: pdfSafeText()
-11542: contractPdfFileName()
-11551: cwBuildDepositChargeText()
-11593: cwBuildDepositClauseText()
-11605: lcClauseStart()
-11612: buildDefaultClauses()
-11684: generateContractPdfBytes()
-11703: drawHeader()
-11708: newPage()
-11715: ensureSpace()
-11718: wrapLines()
-11742: drawJustifiedLine()
-12008: renderContractsTab()
-12062: renderDriverRentalContractsBox()
-12121: openContractForDriver()
-12128: *WIZARD DE CRIAÇÃO / EDIÇÃO DE RASCUNHO / RENOVAÇÃO*
-12130: closeContractWizard()
-12131: cwPopulateSelects()
-12139: cwPopulateLocadores()
-12151: cwOnLocadorChange()
-12160: defaultWitness1ForLocador()
-12168: cwApplyDefaultWitness1()
-12181: cwFillLocador()
-12190: cwFillDepositFromDriver()
-12218: cwFillDepositFromComercial()
-12240: cwSyncClauseIdx()
-12249: cwSyncDepositClauseOnly()
-12250: cwUpdateTrialPreview()
-12266: cwDepCalc()
-12311: cwApplyDriverContractDefaults()
-12328: cwFillDriver()
-12347: cwUpdateCrlvBar()
-12356: cwNeedsCrlvFill()
-12360: cwRefreshMissingBoxIfVisible()
-12369: cwReadVehicleCrlv()
-12418: cwReadCurrentVehicleCrlv()
-12424: cwFillVehicle()
-12446: cwOnDriverChange()
-12462: cwOnVehicleChange()
-12475: cwDefaultChecklist()
-12480: cwToggleVistoriaFields()
-12485: cwRenderInspChecklist()
-12504: cwRenderInspDamagesSummary()
-12518: cwRenderInspPhotos()
-12555: cwUpdateInspPhotoDamage()
-12563: cwSyncVistoriaFromVehicle()
-12580: cwImportSavedPhotos()
-12596: cwUploadInspPhotos()
-12636: cwAnalyzeInspWithAI()
-12645: cwReadSnapshot()
-12704: cwRenderClausesEditor()
-12714: cwRebuildClauses()
-12722: cwRenderPreview()
-12777: cwTogglePreview()
-12782: validateContractForEmission()
-12799: openContractWizard()
-12934: cwSyncSources()
-12989: logContractHistory()
-12998: persistContract()
-13089: saveContractDraft()
-13090: emitContract()
-13092: ensureContractPdfBlob()
-13103: downloadContractPdf()
-13115: printContractPdf()
-13128: *MODAL DETALHE, ASSINATURAS, UPLOAD ASSINADO, RENOVAR, ENCERRAR, CANCELAR*
-13129: closeContractDetail()
-13130: openContractDetail()
-13203: saveContractSignatures()
-13230: uploadSignedContractFile()
-13252: terminateContractPrompt()
-13267: clearDriverPathsIfMatching()
-13277: cancelContractPrompt()
-13293: deleteContractPrompt()
-13347: inspectionTypeBadge()
-13351: inspectionStatusBadge()
-13355: inspectionPdfFileName()
-13362: switchContractsSubtab()
-13375: renderInspectionsTab()
-13435: *ANALISADOR DE IA EM LOTE + CONFIRMAÇÃO PRESENCIAL DE DANOS*
-13436: runInspectionBatchAI()
-13459: promptInspectionDamageConfirmation()
-13537: processInspectionPhotosWithAI()
-13593: analyzeSavedInspectionPhotos()
-13609: renameInspectionPhoto()
-13625: *WIZARD DE TERMO DE VISTORIA (ENTREGA E DEVOLUÇÃO)*
-13628: closeInspectionWizard()
-13629: openInspectionWizard()
-13693: iwCollectSavedPhotosFor()
-13726: iwPopulateContractsAndBase()
-13749: iwSyncHeaderAndLegal()
-13761: iwOnTypeChange()
-13767: iwOnVehicleChange()
-13785: iwOnDriverChange()
-13790: iwOnContractChange()
-13797: iwImportSavedPhotos()
-13808: iwUploadPhotos()
-13861: iwResolveEntregaBaseline()
-13882: iwRunAIOnList()
-13908: iwAnalyzeWithAI()
-13915: iwRenderPhotos()
-13954: iwUpdatePhotoField()
-13959: iwUpdatePhotoDamage()
-13967: iwRemovePhoto()
-13973: iwRenderDamagesSummary()
-13988: iwRenderComparison()
-14007: iwRenderChecklist()
-14026: persistInspectionTerm()
-14129: saveInspectionDraft()
-14130: emitInspectionTerm()
-14132: *GERADOR DE PDF A4 DE VISTORIA E DEVOLUÇÃO (com grid real de fotos)*
-14133: blobToEmbeddableJpeg()
-14163: embedBlobIntoPdf()
-14176: generateInspectionPdfBytes()
-14376: ensureInspectionPdfBlob()
-14386: downloadInspectionPdf()
-14398: printInspectionPdf()
-14411: *MODAL DETALHE E ASSINATURAS DO TERMO DE VISTORIA*
-14412: closeInspectionDetail()
-14413: openInspectionDetail()
-14473: saveInspectionSignatures()
-14499: uploadSignedInspectionFile()
-14521: cancelInspectionPrompt()
+283: <!-- Card do Veículo Vinculado -->
+299: <!-- Renderizado via JS: Status "Em dia" ou "Em atraso" -->
+318: <!-- Botão "Instalar app" (só aparece em celular Android, fora do próprio app) -->
+323: <!-- Aviso: nova versão do app Android -->
+326: <!-- Aviso vermelho: notificações desligadas -->
+329: <!-- Aviso vermelho: CNH vencida (com botão para enviar a nova) -->
+333: <!-- Aviso de Pix / pagamento pendente -->
+336: <!-- Navegação de Abas -->
+354: <!-- Conteúdo das Abas Motorista -->
+357: <!-- Aba CRLV-e -->
+358: #tabDrvCrlv
+363: <!-- Renderizado dinamicamente -->
+367: <!-- Aba Contrato -->
+368: #tabDrvContract
+378: <!-- Renderizado dinamicamente -->
+382: <!-- Aba Vistoria -->
+383: #tabDrvInspection
+390: <!-- Aba Pagamento -->
+391: #tabDrvPayment
+404: <!-- Caução e multas do motorista -->
+406: <!-- Valor e descrição da cobrança -->
+416: <!-- Seção Pix -->
+430: <!-- QR Code Renderizado aqui -->
+466: <!-- Seção Upload de Comprovante -->
+483: <!-- Lista de comprovantes -->
+488: <!-- Recibos quando o contrato está encerrado -->
+495: <!-- Folha do Pix do Asaas (aparece na tela inicial do motorista quando o Pix foi criado) -->
+511: <!-- PAINEL MASTER (ADMINISTRAÇÃO) -->
+512: #secMasterPanel
+552: <!-- Aviso: falta criar a tabela dos termos no banco -->
+555: <!-- SUB-ABA: GESTÃO DE VEÍCULOS -->
+557: <!-- Lista de Veículos -->
+573: <!-- Renderizado via JS -->
+580: <!-- Form de Adicionar Veículo -->
+627: <!-- SUB-ABA: CONTRATOS DE LOCAÇÃO E VISTORIAS -->
+727: <!-- SUB-ABA: GESTÃO DE MOTORISTAS -->
+733: <!-- Lista de Motoristas (sem moldura: os cartões já são a moldura) -->
+738: <!-- Cartões dos motoristas: renderizados em renderMasterPanel (cartão curto + "Mais ações") -->
+743: <!-- Fichas Arquivadas (após marcar caução pago) -->
+752: <!-- Form de Adicionar Motorista -->
+847: <!-- Barra de baixo do dono (só no design novo) -->
+858: <!-- MODAL PRIMEIRO LOGIN -->
+859: #modalFirstLogin
+893: <!-- MODAL OBRIGATÓRIO: ATIVAR NOTIFICAÇÕES (MOTORISTA) -->
+894: #modalNotif
+907: <!-- MODAL VISTORIA (MASTER) -->
+908: #modalInspection
+921: <!-- MODAL CONFIGURAÇÕES (MASTER) -->
+922: #modalSettings
+1062: <!-- MODAL TEMAS -->
+1063: #modalThemes
+1074: <!-- MODAL DADOS DE ACESSO DO MOTORISTA NOVO -->
+1075: #modalCreds
+1090: <!-- JANELA DE CONFIRMAÇÃO DO APP (substitui confirm/prompt do navegador; ver uiDialogo) -->
+1105: <!-- MODAL FICHA DO MOTORISTA (MASTER) -->
+1106: #modalDriverFile
+1148: <!-- CONTRATO DE LOCAÇÃO (rental_contracts + ações) -->
+1152: <!-- ENCERRAMENTO DE CONTRATO (profiles.pix_extra.contrato_encerrado) -->
+1181: <!-- CAUÇÃO do motorista (guardada em profiles.pix_extra.caucao) -->
+1196: <!-- MULTAS E OUTRAS DESPESAS a pagar pelo motorista (profiles.pix_extra.multas) -->
+1265: <!-- MODAL CONTROLE FINANCEIRO (MASTER) -->
+1266: <!-- RECIBO DE PAGAMENTO (MASTER -> motorista pelo WhatsApp) -->
+1267: #modalRecibo
+1286: <!-- ÁREA DO PIX (MASTER): escolhe o motorista e envia, edita ou exclui o Pix -->
+1287: #modalPixArea
+1303: <!-- ÁREA IA (MASTER): mensagens de WhatsApp prontas para cada aviso enviado ao motorista -->
+1304: #modalIA
+1386: <!-- MEUS RECIBOS (motorista): todos os recibos pagos, cada um em PDF -->
+1387: <!-- TROCAR MINHA SENHA (motorista e dono) -->
+1388: #modalEditVeh
+1425: #modalSenha
+1448: #modalAvisoDev
+1474: #modalMeusRecibos
+1492: <!-- E-MAIL: a IA escreve, o dono confere e só então envia (sai pela conta Google do dono) -->
+1493: #modalEmail
+1513: <!-- RELATÓRIO DO FINANCEIRO (segue o período e os filtros escolhidos) -->
+1514: #modalReport
+1529: #modalFinCardDetail
+1542: #modalFinance
+1576: <!-- FILTROS -->
+1626: <!-- DESPESAS DO APLICATIVO (gasolina, alimentação...) -->
+1646: <!-- MODAL DESPESAS DO VEÍCULO (MASTER) -->
+1647: #modalExpenses
+1682: <!-- MODAL NOVO PIX -->
+1683: #modalNewPix
+1735: <!-- VALORES DA COBRANÇA: aluguel do carro (automático) + acréscimo − desconto -->
+1793: <!-- CORRIGIR RECIBO: muda só o texto e o período; valor e comprovante não mudam -->
+1794: #modalCorrigirRecibo
+1808: <!-- MODAL WIZARD DE CONTRATO DE LOCAÇÃO -->
+1809: #modalContractWizard
+1825: <!-- Seleção Motorista & Veículo -->
+1837: <!-- Locador -->
+1858: <!-- Locatário -->
+1879: <!-- Veículo -->
+1902: <!-- Configuração Comercial -->
+1978: <!-- Anexo I: Termo de Vistoria e Entrega Integrado -->
+2046: <!-- Cláusulas editáveis -->
+2058: <!-- Prévia -->
+2072: <!-- MODAL DETALHE, ASSINATURAS E HISTÓRICO DO CONTRATO -->
+2073: #modalContractDetail
+2086: <!-- MODAL GERADOR DE TERMO DE VISTORIA (ENTREGA E DEVOLUÇÃO) -->
+2087: #modalInspectionTerm
+2148: <!-- Fotos da vistoria (lote + reuso + análise IA + confirmação obrigatória de avarias) -->
+2171: <!-- Resumo de Avarias Confirmadas + Checklist Bilateral + Ressalvas -->
+2211: <!-- MODAL DETALHE E ASSINATURAS DO TERMO DE VISTORIA -->
+2212: #modalInspectionTermDetail
+2225: <!-- MODAL CONFIRMAÇÃO DE DANO DETECTADO PELA IA (OBRIGATÓRIO ANTES DE NOMEAR) -->
+2226: #modalInspDamageConfirm
+2241: <!-- MODAL VISUALIZADOR DE DOCUMENTOS/COMPROVANTES -->
+2242: #modalDocViewer
+2250: #modalDocBody
+2251: <!-- Conteúdo pré-visualizado -->
+2257: #modalTerms
+2271: <!-- NOTIFICAÇÕES TOAST -->
+2288: lsGet()
+2289: lsSet()
+2290: lsDel()
+2313: demoLoginRole()
+2317: demoId()
+2318: demoSave()
+2319: demoSaved()
+2321: *datas no horário de Brasília*
+2322: demoLocal()
+2323: demoParts()
+2324: demoDay()
+2325: demoNextDue()
+2330: *dados fictícios (4 meses)*
+2331: demoBuild()
+2577: *documentos fictícios (imagem gerada na hora)*
+2578: *documentos e fotos fictícios (desenhados na hora; campos com AAAA/0000 e tarja "NÃO É REAL")*
+2579: demoDocBlob()
+2657: *"banco de dados" na memória, com a mesma forma de uso do Supabase*
+2658: demoQuery()
+2681: out()
+2687: run()
+2728: demoOnUpdate()
+2738: demoOnInsert()
+2885: demoClient()
+3088: demoStart()
+3096: demoStop()
+3102: abrirDemo()
+3110: trocarDemo()
+3115: demoBanner()
+3128: estadoInicial()
+3136: restaurarTela()
+3140: limparPixMotorista()
+3148: limparPainelMotorista()
+3160: limparConta()
+3176: toEmail()
+3180: showLogin()
+3184: esc()
+3189: toBRTInput()
+3202: parseBRTInputToIso()
+3211: dataHoraBR()
+3225: uiDialogo()
+3273: uiConfirm()
+3282: uiPrompt()
+3288: friendlyError()
+3298: unwrapInvokeResult()
+3318: devicePrefs()
+3321: saveDevicePrefs()
+3324: docRef()
+3325: viewDocIdx()
+3327: setBusy()
+3370: **TEMAS**
+3379: currentTheme()
+3384: applyTheme()
+3385: openThemes()
+3395: pickTheme()
+3401: toggleDarkMode()
+3403: **DESIGN NOVO / ANTIGO (escolhido pelo dono; o dos motoristas fica no banco e vale para todos)**
+3405: loadDesignCfg()
+3412: applyDesign()
+3429: markMasterNav()
+3436: fillDesignCfg()
+3441: saveDesign()
+3455: showToast()
+3464: **TROCAR MINHA SENHA (o motorista troca a senha padrão por uma só dele)**
+3465: senhaErro()
+3466: abrirSenha()
+3475: salvarIaCodigo()
+3485: fecharSenha()
+3486: salvarSenha()
+3509: loginUserInput()
+3514: loginErro()
+3518: verSenha()
+3528: acessoEl()
+3529: acessoErro()
+3530: abrirAcesso()
+3551: fecharAcesso()
+3556: acessoUsarCodigo()
+3560: acessoCancelar()
+3570: chamarAcesso()
+3578: salvarAcesso()
+3610: verificarTrocaAcesso()
+3624: handleLogin()
+3681: logout()
+3697: saveFirstLoginPreferences()
+3720: carregarDados()
+3752: aplicarDados()
+3793: loadAndRender()
+3841: autoRefresh()
+3883: markUpdated()
+3888: reload()
+3893: renderApp()
+3956: **MASTER ENTRA NA CONTA REAL DO MOTORISTA (sem a senha dele)**
+3959: masterBack()
+3969: viewAsDriver()
+3997: exitViewAs()
+4018: viewOnly()
+4019: renderViewAsBanner()
+4029: showSection()
+4039: withBtn()
+4047: toggleDriverStatus()
+4056: isOnline()
+4058: updateStatusToggleUI()
+4071: **BOTÃO "INSTALAR APP" (APK) — só Android; iPhone/iPad e o próprio app não veem**
+4080: checkApkUpdate()
+4095: updateInstallApkButton()
+4118: drvMuseEl()
+4119: drvMuseId()
+4120: drvMuseLimparChave()
+4121: drvMuseOcultarChave()
+4126: drvMuseReset()
+4127: drvMuseStatus()
+4128: drvMuseAlterar()
+4129: drvMuseCopiar()
+4132: fotoDaFrota()
+4144: imagemDaFrota()
+4149: capaDaFrota()
+4167: renderDriverPanel()
+4480: switchDriverTab()
+4496: **CHAVE PIX (guardada no campo pix_link como "chave:tipo|valor")**
+4499: parsePixKey()
+4503: normalizePixKey()
+4511: pixKeyLooksOk()
+4519: togglePixKeyFields()
+4525: updatePixKeyPlaceholder()
+4536: folhaPixAsaas()
+4555: fecharFolhaPix()
+4556: copiarFolhaPix()
+4562: copyPixKey()
+4569: copyPixCode()
+4581: receiptBadge()
+4591: receiptMasterBox()
+4618: receiptAction()
+4625: confirmReceipt()
+4643: rejectReceipt()
+4655: recheckReceipt()
+4664: uploadReceipt()
+4687: switchMasterTab()
+4706: maskPhone()
+4715: waLink()
+4720: allVeh()
+4721: allDrv()
+4722: chargeVehicleId()
+4734: enviarPedidoParcialAsaas()
+4755: pedirPixParcial()
+4765: restaurarPixTotal()
+4770: responderPixParcial()
+4794: contrato30Info()
+4824: encerrarContrato()
+4841: encerrarContratoPrompt()
+4854: reativarContrato()
+4878: marcarCaucaoPagoArquivar()
+4899: desarquivarFicha()
+4917: deliveryInspectionHtml()
+4956: uploadDeliveryPhotos()
+4983: delDeliveryPhoto()
+5001: addCauDesconto()
+5026: puxarMultaCaucao()
+5047: delCauDesconto()
+5069: dfCauDescontosHtml()
+5102: dfContratoRender()
+5146: encerrarContratoConfirmFicha()
+5153: renderMasterPanel()
+5320: renderArchivedDrivers()
+5365: handleAddVehicle()
+5405: deleteVehicle()
+5406: cancelDeleteVehicle()
+5408: confirmDeleteVehicle()
+5432: abrirEditarVeiculo()
+5454: evReadStoredCrlv()
+5479: evReadChosenCrlv()
+5495: fecharEditarVeiculo()
+5496: salvarEditarVeiculo()
+5533: drvCauMostra()
+5540: drvCauLer()
+5548: handleAddDriver()
+5626: marcarSituacao()
+5636: updateDriverPaymentStatus()
+5647: cobrancaAberta()
+5651: proximoDiaISO()
+5652: mudarDiaPagamento()
+5665: tirarEncargos()
+5686: aplicarDiaPagamento()
+5716: deleteDriver()
+5717: cancelDeleteDriver()
+5719: confirmDeleteDriver()
+5741: isImageFile()
+5743: prepareFile()
+5765: uploadFile()
+5776: fileUrl()
+5787: downloadName()
+5791: renderFilePreview()
+5811: renderPdfToCanvas()
+5838: viewDoc()
+5859: **DINHEIRO**
+5860: parseMoney()
+5869: fmtCentavos()
+5873: mascaraCentavos()
+5890: iniciarMascaras()
+5894: fmtMoney()
+5895: fmtDate()
+5896: todayISO()
+5898: **CONFIGURAÇÕES (Gemini e Google Drive)**
+5900: loadConfigStatus()
+5905: paintConfig()
+5910: fillOwnerVehicleSelect()
+5916: saveOwnerVehicle()
+5938: locadorMerged()
+5951: getLocadoresList()
+5971: locadorForVehicle()
+5980: fillLocadorSettings()
+6000: cfgOnLocadorChange()
+6001: upsertLocadorInList()
+6031: deleteLocadorSetting()
+6047: saveLocadorSettings()
+6075: openSettings()
+6092: fillWhatsLocadora()
+6100: salvarWhatsLocadora()
+6111: closeSettings()
+6112: saveConfig()
+6122: **ASAAS (Financeiro: chave por motorista ativo + Config: conta API)**
+6123: renderAsaasDrivers()
+6150: toggleDriverAsaas()
+6182: getAtrasoCfg()
+6186: fillAtrasoCfg()
+6193: saveAtrasoCfg()
+6212: atrasoDataBR()
+6217: atrasoPrazoUtil()
+6224: calcEncargosAtraso()
+6245: ehLinhaEncargo()
+6246: calcAtrasoMotorista()
+6294: atualizarPixAtraso()
+6307: loadAsaasInfo()
+6321: saveAsaas()
+6329: testarAsaas()
+6336: copiarAsaas()
+6340: testDrive()
+6347: resyncDrive()
+6355: **FICHA DO MOTORISTA**
+6360: museEl()
+6361: limparMuse()
+6369: statusMuse()
+6388: alterarMuse()
+6412: copiarMuse()
+6426: limparCodigoSenha()
+6430: gerarCodigoSenha()
+6445: copiarCodigoSenha()
+6451: openDriverFile()
+6490: closeDriverFile()
+6492: saveDriverFile()
+6559: aiFillDriver()
+6598: **CONTROLE FINANCEIRO**
+6599: finRange()
+6616: dayBR()
+6617: inRange()
+6619: onFinPeriodChange()
+6625: fillFinFilters()
+6633: clearFinFilters()
+6637: updateFinFilterCount()
+6646: openFinance()
+6652: switchFinTab()
+6663: finCardBtn()
+6671: closeFinCardDetail()
+6672: closeFinance()
+6674: collectRentFinData()
+6728: **METAS (02/12/2026, pedido da Dara)**
+6732: metaBarra()
+6736: metaSituacao()
+6741: metaApp()
+6772: metaAluguel()
+6817: metaProjApp()
+6826: metaProjAlu()
+6837: metaLinha()
+6840: abrirMetaDetalhe()
+6912: fecharMetaDetalhe()
+6913: renderMetas()
+6918: renderFinance()
+6977: openFinCardDetail()
+7184: openFinExtrato()
+7279: renderFinExtratoView()
+7360: openFinExtratoReport()
+7377: renderFinGrafico()
+7397: **E-MAIL (a IA escreve, o dono confere e confirma; sai pela conta Google do dono)**
+7399: okEmail()
+7401: openEmailCompose()
+7422: closeEmailCompose()
+7423: sendEmailCompose()
+7438: emailRecibo()
+7443: emailIA()
+7451: **RELATÓRIO DO FINANCEIRO**
+7453: finFiltersText()
+7458: finPeriodText()
+7465: buildReportHtml()
+7487: openFinReport()
+7497: closeFinReport()
+7498: printFinReport()
+7502: shareFinReport()
+7512: emailFinReport()
+7518: **DESPESAS DO VEÍCULO**
+7520: openExpenses()
+7532: closeExpenses()
+7533: fillExpenseTypes()
+7538: createExpenseType()
+7553: aiReadExpense()
+7585: renderExpenses()
+7607: saveExpense()
+7634: deleteExpense()
+7663: inspSlotLabel()
+7666: normalizeInspDbSlot()
+7669: photoDamageBadge()
+7678: buildVehicleInspectionReport()
+7715: copyVehicleInspectionText()
+7723: photoCard()
+7765: inspectionHtml()
+7845: hydrateImages()
+7851: openInspection()
+7859: closeInspection()
+7863: renderInspectionModal()
+7870: uploadInspection()
+7927: deleteInspectionPhoto()
+7947: fmtDue()
+7953: nextDueLocal()
+7964: openNewPix()
+7994: **CAUÇÃO DO MOTORISTA**
+7995: cauOf()
+7996: **DEVOLUÇÃO DO VEÍCULO: aviso com 15 dias, no máximo 2 aluguéis depois do aviso; caução e multas não são mais cobradas**
+7997: devOf()
+7998: devCobrancas()
+8000: devPrevisao()
+8008: dfDevRender()
+8035: dfDevIr()
+8036: dfDevSalvar()
+8041: dfDevAvisar()
+8047: dfDevDesfazer()
+8051: dfDevReceber()
+8060: **CAUÇÃO: parcela mínima de R$ 100; o que sobra vai para a última (12/11/2026, pedido do dono)**
+8064: cauPlano()
+8072: cauParcela()
+8079: cauParcelasTexto()
+8083: cauNext()
+8090: dfCauFill()
+8100: dfCauCalc()
+8128: dfCauRead()
+8141: expTypeName()
+8145: driverFinVehicleId()
+8157: cauEntradaItem()
+8171: cauPagoDespesaItem()
+8186: **CAUÇÃO: quanto já foi pago**
+8188: cauStatus()
+8198: obsResumoHtml()
+8199: cauResumoHtml()
+8204: **MULTAS E OUTRAS DESPESAS**
+8205: multasOf()
+8207: multaPagaAuto()
+8212: multasAbertas()
+8213: multasPendentes()
+8214: multasResumoHtml()
+8222: cobOf()
+8223: dfCobFill()
+8229: dfCobRead()
+8232: dfCobInfo()
+8242: cobResumoHtml()
+8246: ajustesOf()
+8250: ajusteVale()
+8251: isoDia()
+8253: vencProxima()
+8254: previsaoProxima()
+8268: previsaoHtml()
+8272: dfAjRender()
+8278: addAjuste()
+8287: delAjuste()
+8292: abrirAjustes()
+8293: renderProxCobrancas()
+8299: savePixExtra()
+8307: dfMultFill()
+8315: fdPaga()
+8316: dfMultRender()
+8325: toggleMultas()
+8332: addMulta()
+8342: delMulta()
+8350: multaPaga()
+8359: renderDriverExtras()
+8387: mondayAfter()
+8395: renderDriverProfileExtras()
+8461: semanaDoPix()
+8467: **MEUS RECIBOS (área do motorista)**
+8469: meusRecibosLista()
+8473: reciboRowHtml()
+8481: renderEncerradoRecibos()
+8486: openMeuReciboDireto()
+8490: abrirAvisoDev()
+8496: fecharAvisoDev()
+8497: avisoDevTexto()
+8504: enviarAvisoDev()
+8524: openMeusRecibos()
+8532: closeMeusRecibos()
+8533: reciboPdfHtml()
+8544: verMeuRecibo()
+8551: voltarMeusRecibos()
+8552: pdfMeuRecibo()
+8556: shareMeuRecibo()
+8565: **VALORES DA COBRANÇA: aluguel do carro + acréscimo − desconto**
+8566: editVehicleRent()
+8583: nextParcel()
+8589: fillNewPixValues()
+8625: newPixParts()
+8656: **PERÍODO E VENCIMENTO DA COBRANÇA**
+8657: dataISO()
+8658: dataDe()
+8659: dataMais()
+8660: dataBR()
+8661: diasEntre()
+8662: isoSP()
+8663: pixPeriodo()
+8670: pixDesc()
+8671: pixDiasPeriodo()
+8676: marcarAjustesPorVenc()
+8681: pixDatasNovo()
+8690: pixDatasMudou()
+8701: pixAluguelProporcional()
+8709: pixPeriodoInfo()
+8722: pixAddLinha()
+8729: pixLinhas()
+8731: descSoma()
+8741: calcNewPix()
+8750: **RECIBO DE PAGAMENTO**
+8754: receiptValue()
+8755: **COBRAR ATRASO: a IA escreve a mensagem de cobrança e abre na Área IA, pronta para enviar no WhatsApp**
+8756: atrasoDados()
+8760: cobrarAtraso()
+8777: allocatePix()
+8810: seloPagamento()
+8816: reciboData()
+8839: fmtDateTimeBR()
+8840: reciboTexto()
+8891: openRecibo()
+8908: closeRecibo()
+8909: **CORRIGIR RECIBO**
+8911: corrigirLinhaHtml()
+8921: openCorrigirRecibo()
+8944: closeCorrigirRecibo()
+8945: corrigirLer()
+8951: corrigirSoma()
+8958: salvarCorrigirRecibo()
+8975: copyRecibo()
+8980: reciboCanvas()
+8997: reciboPdfBlob()
+9015: shareReciboPdf()
+9031: rotularTabelas()
+9049: areaAberta()
+9050: markAreas()
+9060: closeAreas()
+9064: toggleArea()
+9072: dobraSalva()
+9073: setDobra()
+9078: toggleDobra()
+9085: dobraTopo()
+9092: renderMasterResumo()
+9106: renderMasterTopo()
+9128: loadIA()
+9150: updateIABadge()
+9155: loadIASetting()
+9161: paintIASwitch()
+9167: toggleIA()
+9174: loadRobo()
+9183: iaPrepararQr()
+9188: copiarCodigoRobo()
+9208: paintRobo()
+9237: pedirCodigoRobo()
+9246: toggleRobo()
+9261: iaTodosGerar()
+9279: iaTodosCancelar()
+9283: iaTodosConfirmar()
+9297: loadIARules()
+9302: iaAbrirPdf()
+9308: renderIARules()
+9312: saveIARules()
+9317: addIARule()
+9322: delIARule()
+9326: openIA()
+9341: closeIA()
+9342: iaShow()
+9343: iaPhone()
+9348: renderIA()
+9390: iaAprovar()
+9399: iaPhone2()
+9400: iaSend()
+9431: iaMark()
+9442: iaDelete()
+9453: openPixArea()
+9462: closePixArea()
+9463: renderPixArea()
+9504: irParaMotorista()
+9515: openEditPix()
+9553: deletePix()
+9565: closeNewPix()
+9567: saveNewPix()
+9658: pushSupported()
+9659: isIOS()
+9660: isStandalone()
+9661: b64ToBytes()
+9667: **NOTIFICAÇÕES OBRIGATÓRIAS PARA O MOTORISTA**
+9672: notifStatus()
+9680: stepsList()
+9684: notifHelpHtml()
+9718: renderNotifModal()
+9730: checkDriverNotifications()
+9763: activateFromModal()
+9776: refreshNotifButton()
+9795: subscribePush()
+9810: enableNotifications()
+9830: closeDocViewer()
+9838: **FUNÇÕES DO MOTORISTA (o master liga e desliga em Configurações)**
+9850: allFeaturesOn()
+9851: feat()
+9852: loadDriverFeatures()
+9863: saveDriverFeatures()
+9868: drawFeatureToggles()
+9887: setAllFeatures()
+9898: applyDriverFeatures()
+9914: **PIX: conferência do código e QR code desenhado no aparelho**
+9915: crc16()
+9923: **PIX COPIA E COLA GERADO NO APARELHO (padrão BR Code do Banco Central, sem API de banco)**
+9925: pixTxt()
+9926: pixCampo()
+9927: pixGerarCodigo()
+9937: pixAutoLigado()
+9938: pixAutoMudou()
+9943: gerarPixAuto()
+9959: pixRecebedorCarregar()
+9970: pixRecebedorGuardar()
+9977: pixValid()
+9983: renderPixQr()
+9993: previewNewPixQr()
+10003: **FOTO DO MOTORISTA (recortada da CNH)**
+10004: photoPath()
+10005: fileToCanvas()
+10024: cropPhoto()
+10038: savePhoto()
+10043: photoBoxFrom()
+10049: fillAvatar()
+10060: fillAvatars()
+10073: storedFile()
+10080: photoFromCnh()
+10092: **FOTO DO PERFIL ACOMPANHA A CNH**
+10095: cnhStamp()
+10096: photoFiles()
+10104: avatarPath()
+10109: syncCnhPhotos()
+10133: pickImage()
+10136: changeDriverPhoto()
+10152: **LEITURA AUTOMÁTICA DE DOCUMENTOS (IA)**
+10154: uploadTmp()
+10161: clearTmp()
+10166: aiReadFiles()
+10172: okDateISO()
+10174: noAccents()
+10176: makeUsername()
+10185: titleCase()
+10186: syncNewDriverAccess()
+10192: setNewDriverPhoto()
+10197: pickNewDriverPhoto()
+10201: resetNewDriverForm()
+10209: newDriverDocChosen()
+10243: anoCrlv()
+10247: formatVehicleBrand()
+10252: inferVehicleBrand()
+10261: normalizeCrlvFields()
+10280: applyCrlvFields()
+10293: aiReadCrlv()
+10307: **E-MAIL E TELA COM USUÁRIO E SENHA DO MOTORISTA NOVO**
+10308: sendWelcomeEmail()
+10314: showCredentials()
+10325: demoAssistente()
+10344: **PERGUNTAR À IA (ÁREA IA, só o master)**
+10348: iaChatReset()
+10349: iaNorm()
+10350: iaAcha()
+10356: iaVeicTxt()
+10357: iaCamposVeic()
+10358: iaDataOk()
+10359: iaOpcoes()
+10360: iaTodosMotoristas()
+10364: iaFerramenta()
+10459: renderIAChat()
+10476: iaChatDica()
+10477: iaChatEnviar()
+10512: iaChatNota()
+10513: iaCancelarCartao()
+10514: iaConfirmarCartao()
+10559: **GANHOS APLICATIVO (Uber/99/inDrive) – só o master**
+10560: syncAppFinState()
+10569: renderAppEarnings()
+10651: saveAppEarning()
+10678: workDayISO()
+10679: paintDayOff()
+10688: renderDayOff()
+10695: setDayOff()
+10705: aiReadEarning()
+10738: **DESPESAS DO APLICATIVO**
+10740: appExpCustomTypes()
+10741: fillAppExpTypes()
+10748: onAppExpTypeChange()
+10753: saveAppExpense()
+10778: deleteAppExpense()
+10787: deleteAppEarning()
+10884: loadTermsAcceptances()
+10897: termsOf()
+10898: currentAcceptance()
+10899: needsTermsAcceptance()
+10902: fmtDateTime()
+10905: termsPlainText()
+10909: termsHash()
+10917: openTermsGate()
+10940: termsGateCheck()
+10948: acceptTerms()
+10968: acceptanceHtml()
+10979: openTermsViewer()
+10997: closeTerms()
+11003: downloadTermsCopy()
+11024: termsBadgeMaster()
+11031: termsMasterDetail()
+11072: renderTermsSetupBanner()
+11085: copyTermsSql()
+11095: cnhExpired()
+11096: cnhWaiting()
+11097: onlyDigits()
+11098: normName()
+11100: verifyCnh()
+11112: renderCnhBanner()
+11130: sendNewCnh()
+11178: cnhBadgeMaster()
+11186: applyPendingCnh()
+11194: autoReadNewCnhs()
+11212: cnhPendingHtml()
+11226: recheckPendingCnh()
+11236: rejectPendingCnh()
+11246: showContractDoc()
+11364: inspectPdfSignaturesBytes()
+11383: readPdfFileAsBase64AndInspect()
+11398: govBrSignersList()
+11410: renderGovBrFlowBox()
+11462: driverGovBrBlockHtml()
+11491: govBrPublicAppBaseUrl()
+11495: createGovBrInvite()
+11527: submitMasterGovBrPdf()
+11548: submitDriverGovBrPdf()
+11567: loadGovBrInvitePage()
+11638: submitGovBrInvitePdf()
+11657: exitGovBrInviteToLogin()
+11676: contractPeriodLabel()
+11677: contractStatusBadge()
+11681: pdfSafeText()
+11693: contractPdfFileName()
+11702: cwBuildDepositChargeText()
+11744: cwBuildDepositClauseText()
+11756: lcClauseStart()
+11763: buildDefaultClauses()
+11835: generateContractPdfBytes()
+11854: drawHeader()
+11859: newPage()
+11866: ensureSpace()
+11869: wrapLines()
+11893: drawJustifiedLine()
+12159: renderContractsTab()
+12213: renderDriverRentalContractsBox()
+12272: openContractForDriver()
+12279: *WIZARD DE CRIAÇÃO / EDIÇÃO DE RASCUNHO / RENOVAÇÃO*
+12281: closeContractWizard()
+12282: cwPopulateSelects()
+12290: cwPopulateLocadores()
+12302: cwOnLocadorChange()
+12311: defaultWitness1ForLocador()
+12319: cwApplyDefaultWitness1()
+12332: cwFillLocador()
+12341: cwFillDepositFromDriver()
+12369: cwFillDepositFromComercial()
+12391: cwSyncClauseIdx()
+12400: cwSyncDepositClauseOnly()
+12401: cwUpdateTrialPreview()
+12417: cwDepCalc()
+12462: cwApplyDriverContractDefaults()
+12479: cwFillDriver()
+12498: cwUpdateCrlvBar()
+12507: cwNeedsCrlvFill()
+12511: cwRefreshMissingBoxIfVisible()
+12520: cwReadVehicleCrlv()
+12569: cwReadCurrentVehicleCrlv()
+12575: cwFillVehicle()
+12597: cwOnDriverChange()
+12613: cwOnVehicleChange()
+12626: cwDefaultChecklist()
+12631: cwToggleVistoriaFields()
+12636: cwRenderInspChecklist()
+12655: cwRenderInspDamagesSummary()
+12669: cwRenderInspPhotos()
+12706: cwUpdateInspPhotoDamage()
+12714: cwSyncVistoriaFromVehicle()
+12731: cwImportSavedPhotos()
+12747: cwUploadInspPhotos()
+12787: cwAnalyzeInspWithAI()
+12796: cwReadSnapshot()
+12855: cwRenderClausesEditor()
+12865: cwRebuildClauses()
+12873: cwRenderPreview()
+12928: cwTogglePreview()
+12933: validateContractForEmission()
+12950: openContractWizard()
+13085: cwSyncSources()
+13140: logContractHistory()
+13149: persistContract()
+13240: saveContractDraft()
+13241: emitContract()
+13243: ensureContractPdfBlob()
+13254: downloadContractPdf()
+13266: printContractPdf()
+13279: *MODAL DETALHE, ASSINATURAS, UPLOAD ASSINADO, RENOVAR, ENCERRAR, CANCELAR*
+13280: closeContractDetail()
+13281: openContractDetail()
+13354: saveContractSignatures()
+13381: uploadSignedContractFile()
+13403: terminateContractPrompt()
+13418: clearDriverPathsIfMatching()
+13428: cancelContractPrompt()
+13444: deleteContractPrompt()
+13498: inspectionTypeBadge()
+13502: inspectionStatusBadge()
+13506: inspectionPdfFileName()
+13513: switchContractsSubtab()
+13526: renderInspectionsTab()
+13586: *ANALISADOR DE IA EM LOTE + CONFIRMAÇÃO PRESENCIAL DE DANOS*
+13587: runInspectionBatchAI()
+13610: promptInspectionDamageConfirmation()
+13688: processInspectionPhotosWithAI()
+13744: analyzeSavedInspectionPhotos()
+13760: renameInspectionPhoto()
+13776: *WIZARD DE TERMO DE VISTORIA (ENTREGA E DEVOLUÇÃO)*
+13779: closeInspectionWizard()
+13780: openInspectionWizard()
+13844: iwCollectSavedPhotosFor()
+13877: iwPopulateContractsAndBase()
+13900: iwSyncHeaderAndLegal()
+13912: iwOnTypeChange()
+13918: iwOnVehicleChange()
+13936: iwOnDriverChange()
+13941: iwOnContractChange()
+13948: iwImportSavedPhotos()
+13959: iwUploadPhotos()
+14012: iwResolveEntregaBaseline()
+14033: iwRunAIOnList()
+14059: iwAnalyzeWithAI()
+14066: iwRenderPhotos()
+14105: iwUpdatePhotoField()
+14110: iwUpdatePhotoDamage()
+14118: iwRemovePhoto()
+14124: iwRenderDamagesSummary()
+14139: iwRenderComparison()
+14158: iwRenderChecklist()
+14177: persistInspectionTerm()
+14280: saveInspectionDraft()
+14281: emitInspectionTerm()
+14283: *GERADOR DE PDF A4 DE VISTORIA E DEVOLUÇÃO (com grid real de fotos)*
+14284: blobToEmbeddableJpeg()
+14314: embedBlobIntoPdf()
+14327: generateInspectionPdfBytes()
+14527: ensureInspectionPdfBlob()
+14537: downloadInspectionPdf()
+14549: printInspectionPdf()
+14562: *MODAL DETALHE E ASSINATURAS DO TERMO DE VISTORIA*
+14563: closeInspectionDetail()
+14564: openInspectionDetail()
+14624: saveInspectionSignatures()
+14650: uploadSignedInspectionFile()
+14672: cancelInspectionPrompt()
 
 ## sw.js (62 linhas)
 
@@ -1020,16 +1026,16 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 52: registrar()
 62: limpar()
 
-## supabase/functions/_shared/saldo.ts (138 linhas)
+## supabase/functions/_shared/saldo.ts (150 linhas)
 
 4: r2()
 9: carregarAtraso()
 14: atrasoDataBR()
 19: atrasoPrazoUtil()
 26: calcEncargosAtraso()
-44: ehLinhaEncargo()
-46: consultarSaldo()
-57: calcularSaldo()
+46: ehLinhaEncargo()
+48: consultarSaldo()
+59: calcularSaldo()
 
 ## supabase/functions/_shared/senha-vazada.ts (18 linhas)
 
@@ -1108,7 +1114,7 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 146: resposta()
 205: aviso()
 
-## supabase/functions/motora-asaas/index.ts (775 linhas)
+## supabase/functions/motora-asaas/index.ts (776 linhas)
 
 26: serviceKey()
 32: getAtrasoConfig()
@@ -1137,34 +1143,34 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 253: salvarQrParcialNoPerfil()
 262: atualizarQrAtrasoMotorista()
 263: qrAtraso()
-298: cobrarTodos()
-327: *pagamento recebido*
-328: quemPagou()
-362: pagamentoRecebido()
-371: registrarPagamento()
-428: atualizarPixRestante()
-512: usuarioAuth()
-521: ehMaster()
-526: pixParcialMotorista()
-532: gerarParcial()
-592: autorizarParcial()
-601: responderParcial()
-640: pixDoLink()
-663: conferirQrs()
-678: pixDeTeste()
-688: preparar()
-689: limpa()
-709: processar()
-725: acao "pix_parcial"
-728: acao "autorizar_parcial"
-733: acao "pix_restante"
-738: acao "pix_link"
-739: acao "conferir_qrs"
-740: acao "teste_pix"
-741: acao "preparar"
-744: acao "regenerar_saldo"
-749: acao "atualizar_atraso"
-760: acao "cobrar"
+299: cobrarTodos()
+328: *pagamento recebido*
+329: quemPagou()
+363: pagamentoRecebido()
+372: registrarPagamento()
+429: atualizarPixRestante()
+513: usuarioAuth()
+522: ehMaster()
+527: pixParcialMotorista()
+533: gerarParcial()
+593: autorizarParcial()
+602: responderParcial()
+641: pixDoLink()
+664: conferirQrs()
+679: pixDeTeste()
+689: preparar()
+690: limpa()
+710: processar()
+726: acao "pix_parcial"
+729: acao "autorizar_parcial"
+734: acao "pix_restante"
+739: acao "pix_link"
+740: acao "conferir_qrs"
+741: acao "teste_pix"
+742: acao "preparar"
+745: acao "regenerar_saldo"
+750: acao "atualizar_atraso"
+761: acao "cobrar"
 
 ## supabase/functions/motora-assinatura/index.ts (542 linhas)
 
@@ -1548,3 +1554,6 @@ Formato: `linha: nome`. O guia por assunto está em GUIA-CODIGO.md.
 - supabase/2026-12-25-seguranca-qrs.sql: SEGURANÇA DO PIX PARCIAL (25/12/2026). Não altera valores, cobranças, recibos nem contratos.
 - supabase/2026-12-28-link-parcial-fila.sql: Remove o bloqueio vencido de 04/12 que impedia o envio do link de Pix parcial.
 - supabase/2026-12-28-link-parcial-foto.sql: Foto de perfil do titular. O cliente não escolhe o motorista nem o arquivo.
+- supabase/2026-12-30-atraso-na-emissao.sql: O vencimento e a validade do link não mudam. No Asaas, cada cobrança
+- supabase/2026-12-30-pix-atraso-04h.sql: Primeiro dia de atraso às 04h de Brasília (07h UTC). Mantém o comando e as proteções existentes.
+- supabase/2026-12-30-pix-atraso-06h.sql: Primeiro dia de atraso às 06h de Brasília (09h UTC). Mantém o comando e as proteções existentes.

@@ -163,7 +163,7 @@ export async function atender(req: Request, admin: SupabaseClient) {
     const abertas = s.charges.filter(c => c.remaining > 0.005 && c.h.due_at)
       .sort((a, b) => Date.parse(a.h.due_at) - Date.parse(b.h.due_at));
     const venc = abertas[0]?.h.due_at || (saldo > 0 ? d.pix_due_at : null);
-    const dias = s.temAtraso && venc ? Math.max(1, Math.round((Date.parse(dia(agora)) - Date.parse(dia(Date.parse(venc)))) / 86400000)) : 0;
+    const dias = s.temAtraso ? Math.max(1, s.diasMax) : 0;
     const valor = Number(d.pix_amount);
     const parcial = Number(ex.parcial?.valor) === valor && valor <= saldo
       && !!ex.parcial?.qr && ex.parcial.qr === ex.asaas?.qr && !s.temReciboAtualDepoisDoQr;

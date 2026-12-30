@@ -131,7 +131,7 @@ async function avisoAtraso(d: Extra, cfg?: Extra, rec?: Extra) {
   if (d.pix_extra?.muse_demonstracao) return null;
   const saldo = await consultarSaldo(admin, d, cfg);
   if (saldo.aguardandoConferencia) return null;
-  const venc = saldo.charges.filter(c => c.remaining > 0 && Date.parse(c.h.due_at) < Date.now());
+  const venc = saldo.charges.filter(c => !c.h.aguarda_pix_atraso && c.remaining > 0 && Date.parse(c.h.due_at) < Date.now());
   const principal = r2(venc.reduce((s,c) => s + (c.h.encargo_de ? 0 : c.remaining), 0));
   const { multaTotal: multa, jurosTotal: juros, encargosTotal: encargos } = saldo;
   const total = r2(principal + encargos);

@@ -262,20 +262,21 @@ const MUDOU = "O saldo ou o Pix mudou agora. Atualize a tela e tente de novo.";
 const atualizarQrAtrasoMotorista = (id: string, cfg: Extra, forcar = false) => gerarComTrava(id, (d, versao) => qrAtraso(d, versao, cfg, forcar));
 async function qrAtraso(d: Extra, versao: string, cfg: Extra, forcar: boolean) {
   if (cfg.ativo === false || d.pix_extra?.sem_cobranca || d.pix_extra?.contrato_encerrado) return null;
-  const saldo = await saldoAbertoMotorista(d, cfg);
-  if (!(saldo.encargosTotal > 0.005) || !(saldo.restanteTotal > 0.005)) return null;
+  const saldo = await saldoAbertoMotorista(d, { ...cfg, emitirPixAtraso: true });
+  if ((!saldo.emitir.length && !(saldo.encargosTotal > 0.005)) || !(saldo.restanteTotal > 0.005)) return null;
   const vivo = await qrs.rpc("motora_qr_vivo", { p_qr: d.pix_extra?.asaas?.qr || "", p_codigo: d.pix_code || null });
   if (!forcar && (saldo.aguardandoConferencia || (d.pix_extra?.parcial && vivo))) return { motorista: d.name, pulou: "aguardando conferência ou parcial ativo" };
-  if (!forcar && vivo && d.pix_extra?.asaas?.qr && d.pix_extra.asaas.qr === d.pix_extra.asaas.qr_restante
+  if (!saldo.emitir.length && !forcar && vivo && d.pix_extra?.asaas?.qr && d.pix_extra.asaas.qr === d.pix_extra.asaas.qr_restante
       && Number(d.pix_amount) === saldo.restanteTotal && (d.pix_code || d.pix_qr_path)) return null;
   const hoje = hojeBR();
   const prev = d.pix_extra?.atraso_qr;
-  if (!forcar && vivo && prev?.data === hoje && Math.abs(Number(prev?.total || 0) - saldo.restanteTotal) <= 0.01) {
+  if (!saldo.emitir.length && !forcar && vivo && prev?.data === hoje && Math.abs(Number(prev?.total || 0) - saldo.restanteTotal) <= 0.01) {
     return { motorista: d.name, pulou: "QR de atraso já atualizado hoje" };
   }
   await conferirAntes(d);
   const { qr, qrPath } = await criarQrAsaasEUpload(d, saldo.restanteTotal, `MOTORA ${String(d.name).split(/\s+/)[0]} atraso`, "atraso");
   const atraso_qr = {
+    cobrancas: saldo.emitir,
     data: hoje,
     principal: saldo.principalTotal,
     multa: saldo.multaTotal,
